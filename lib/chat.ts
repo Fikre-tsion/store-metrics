@@ -6,10 +6,17 @@
  * Responsibilities:
  * 1. Validate incoming chat requests.
  * 2. Refuse unsupported metrics before calling the model.
- * 3. Run a bounded OpenRouter tool-calling loop.
+ * 3. Run a bounded OpenRouter tool-calling loop with REAL streaming:
+ *    text deltas are forwarded as they arrive, tool-call arguments are
+ *    accumulated and only executed once the model has finished the call.
  * 4. Execute all calculations through lib/tools.ts.
- * 5. Protect model results with dataset-coverage information.
- * 6. Return the model's final answer in a chunked response.
+ * 5. Pass every tool result through the dataset-coverage guard
+ *    (lib/coverage.ts) before the model or the client sees it.
+ * 6. Emit chart-ready `data` events built only from guarded results.
+ *
+ * Response contract: see lib/stream-protocol.ts and README.md.
+ *   - Problems found before streaming starts -> HTTP error + JSON body.
+ *   - Everything after that -> 200 text/event-stream, ending in `done` or `error`.
  */
 
 import {
@@ -19,6 +26,12 @@ import {
   executeTool,
   findUnsupportedMetric,
 } from "./tools";
+import { getDatasetConfig } from "./dataset";
+import type { DatasetConfig, DatasetEnv } from "./dataset";
+import { guardToolResult } from "./coverage";
+import { buildChartPayload } from "./chart-data";
+import { encodeSseEvent } from "./stream-protocol";
+import type { StreamEvent } from "./stream-protocol";
 
 const OPENROUTER_URL =
   "https://openrouter.ai/api/v1/chat/completions";
@@ -33,21 +46,10 @@ const MAX_TOTAL_CALLS = 12;
 
 const MAX_TOOL_RESULT_CHARS = 40_000;
 const MAX_COMPLETION_TOKENS = 1_500;
+/** Connection timeout, and the longest allowed silence between stream chunks. */
 const DEFAULT_TIMEOUT_MS = 30_000;
-
-const RESPONSE_CHUNK_CHARS = 48;
-
-/**
- * IMPORTANT:
- * This is the verified reporting window of the supplied CSV.
- *
- * Do NOT infer dataset coverage from the first/last transaction date.
- * A day with zero orders is still a covered day.
- */
-const ORDER_DATE_COVERAGE = {
-  start: "2025-05-01",
-  end: "2025-10-31",
-} as const;
+/** Whole-request ceiling, kept under common 60 s serverless limits. */
+const DEFAULT_DEADLINE_MS = 55_000;
 
 type ChatMessage = {
   role: "user" | "assistant";
@@ -93,12 +95,15 @@ type ChatError = {
 };
 
 type ChatDependencies = {
-  env?: {
+  env?: DatasetEnv & {
     OPENROUTER_API_KEY?: string;
     OPENROUTER_MODEL?: string;
   };
   fetch?: typeof fetch;
+  /** Connection timeout and maximum idle time between stream chunks. */
   timeoutMs?: number;
+  /** Ceiling for the whole request. */
+  deadlineMs?: number;
   logError?: (message: string, error?: unknown) => void;
 };
 
@@ -131,23 +136,6 @@ function jsonError(
   };
 
   return Response.json(body, { status });
-}
-
-function isIsoDate(value: unknown): value is string {
-  if (typeof value !== "string") {
-    return false;
-  }
-
-  if (!/^\d{4}-\d{2}-\d{2}$/.test(value)) {
-    return false;
-  }
-
-  const parsed = new Date(`${value}T00:00:00Z`);
-
-  return (
-    !Number.isNaN(parsed.getTime()) &&
-    parsed.toISOString().slice(0, 10) === value
-  );
 }
 
 function parseChatRequest(
@@ -298,45 +286,25 @@ async function readLimitedBody(
   return new TextDecoder().decode(combined);
 }
 
-function getAddisAbabaDate(): string {
-  const parts = new Intl.DateTimeFormat("en-CA", {
-    timeZone: "Africa/Addis_Ababa",
-    year: "numeric",
-    month: "2-digit",
-    day: "2-digit",
-  }).formatToParts(new Date());
-
-  const getPart = (type: string): string =>
-    parts.find((part) => part.type === type)?.value ?? "";
-
-  return [
-    getPart("year"),
-    getPart("month"),
-    getPart("day"),
-  ].join("-");
-}
-
-function buildSystemPrompt(today: string): string {
+function buildSystemPrompt(dataset: DatasetConfig): string {
   return `
 You are a Shopify store analytics assistant.
 
-TODAY
-${today} in the Africa/Addis_Ababa time zone.
-
 DATA SOURCE
-You answer questions using the supplied Shopify Store Order History CSV.
+You answer questions using the supplied Shopify Store Order History CSV, a historical export.
 
-KNOWN ORDER-DATE COVERAGE
-${ORDER_DATE_COVERAGE.start} through ${ORDER_DATE_COVERAGE.end}.
+DATASET REFERENCE DATE
+${dataset.asOf}. The data covers ${dataset.coverageStart} through ${dataset.coverageEnd}.
+Relative periods (this week, last week, this month, last month) are resolved by the tools against ${dataset.asOf}, NOT against the real current date. For any relative period, call the tool with the preset parameter and never work out the dates yourself.
 
 IMPORTANT RULES
 
 1. Never invent store metrics.
 2. Never perform your own metric calculations when a tool exists.
 3. Use the available tools for numerical store questions.
-4. If the requested order-date range is outside the known dataset coverage, do not provide numerical results.
-5. If the requested order-date range only partially overlaps the dataset, clearly say that the result covers only the available portion.
-6. Never present a partial-period result as the complete requested period.
+4. If a tool returns the error outside_data_coverage, the dataset has no information for that period. Say so plainly. Never describe it as zero sales, zero orders or zero returns.
+5. If a result has coverage_warning about partial coverage, state clearly that it covers only the available portion and give that range. Never present it as the complete requested period.
+6. A result with coverage_note is a covered period with no activity: zero or none is then a real result.
 7. Return metrics represent recorded return information present in the supplied CSV. Do not claim complete historical return-date coverage unless the data explicitly supports it.
 8. Do not invent unsupported metrics such as ROAS, CAC, CLV/LTV, profit, profit margin, inventory levels, or marketing attribution.
 9. If a tool fails, explain that the requested data could not be retrieved. Never fabricate a replacement.
@@ -344,8 +312,8 @@ IMPORTANT RULES
 11. Returns use return_date.
 12. Do not mix order dates and return dates.
 13. The CSV is line-item grain. One order can occupy multiple rows. Distinct order counts must come from the tool logic.
-14. Keep answers concise and merchant-friendly.
-15. When useful, mention the date range used for the result.
+14. Keep answers concise and merchant-friendly, in plain text. Do not use Markdown tables or headings: the app draws charts for the data separately.
+15. State the date range used for the result, and that the data runs through ${dataset.asOf}.
 
 AVAILABLE TOOLS
 
@@ -353,6 +321,14 @@ ${TOOL_NAMES.map((name) => `- ${name}`).join("\n")}
 `.trim();
 }
 
+/**
+ * The tool schemas in lib/tools.ts are written for strict mode (every property
+ * required, optional ones nullable). Free OpenRouter models and their
+ * providers do not all accept `strict` or union types, so `strict` is removed
+ * before sending. lib/tools.ts accepts omitted or null optional fields, so the
+ * server-side validation is unchanged. The serialized request is covered by
+ * scripts/test-chat-orchestration.ts.
+ */
 function stripStrict(tools: unknown): unknown {
   if (!Array.isArray(tools)) {
     return tools;
@@ -382,6 +358,156 @@ function stripStrict(tools: unknown): unknown {
     return copy;
   });
 }
+
+// ---------------------------------------------------------------------------
+// Errors and cancellation
+// ---------------------------------------------------------------------------
+
+class RoundError extends Error {
+  constructor(
+    readonly status: number,
+    readonly code: ChatErrorCode,
+    readonly publicMessage: string,
+  ) {
+    super(publicMessage);
+  }
+}
+
+/** The browser went away or aborted: nothing more should be sent. */
+class ClientAbort extends Error {}
+
+type RunContext = {
+  signal: AbortSignal;
+  deadlineHit: () => boolean;
+  abort: () => void;
+  dispose: () => void;
+};
+
+function createRunContext(
+  request: Request,
+  deadlineMs: number,
+): RunContext {
+  const controller = new AbortController();
+  let deadline = false;
+
+  const timer = setTimeout(() => {
+    deadline = true;
+    controller.abort();
+  }, deadlineMs);
+
+  const onRequestAbort = () => controller.abort();
+
+  if (request.signal.aborted) {
+    controller.abort();
+  } else {
+    request.signal.addEventListener(
+      "abort",
+      onRequestAbort,
+      { once: true },
+    );
+  }
+
+  return {
+    signal: controller.signal,
+    deadlineHit: () => deadline,
+    abort: () => controller.abort(),
+    dispose: () => {
+      clearTimeout(timer);
+      request.signal.removeEventListener(
+        "abort",
+        onRequestAbort,
+      );
+    },
+  };
+}
+
+type RoundHandle = {
+  signal: AbortSignal;
+  touch: () => void;
+  clear: () => void;
+  timedOut: () => boolean;
+};
+
+/** One upstream call: aborts on idle timeout or when the whole request aborts. */
+function createRoundHandle(
+  timeoutMs: number,
+  parent: AbortSignal,
+): RoundHandle {
+  const controller = new AbortController();
+  let timedOut = false;
+  let timer: ReturnType<typeof setTimeout> | undefined;
+
+  const arm = () => {
+    clearTimeout(timer);
+    timer = setTimeout(() => {
+      timedOut = true;
+      controller.abort();
+    }, timeoutMs);
+  };
+
+  const onParentAbort = () => controller.abort();
+
+  if (parent.aborted) {
+    controller.abort();
+  } else {
+    parent.addEventListener("abort", onParentAbort, {
+      once: true,
+    });
+  }
+
+  arm();
+
+  return {
+    signal: controller.signal,
+    touch: arm,
+    clear: () => {
+      clearTimeout(timer);
+      parent.removeEventListener("abort", onParentAbort);
+    },
+    timedOut: () => timedOut,
+  };
+}
+
+const TIMEOUT_MESSAGE =
+  "The AI service took too long to respond. Please try again.";
+
+function classifyFailure(
+  error: unknown,
+  handle: RoundHandle,
+  context: RunContext,
+  fallback: RoundError,
+): RoundError | ClientAbort {
+  if (error instanceof RoundError) {
+    return error;
+  }
+
+  if (context.signal.aborted) {
+    return context.deadlineHit()
+      ? new RoundError(502, "upstream_timeout", TIMEOUT_MESSAGE)
+      : new ClientAbort();
+  }
+
+  if (handle.timedOut()) {
+    return new RoundError(502, "upstream_timeout", TIMEOUT_MESSAGE);
+  }
+
+  return fallback;
+}
+
+// ---------------------------------------------------------------------------
+// Upstream: one OpenRouter round
+// ---------------------------------------------------------------------------
+
+type RoundSource =
+  | {
+      kind: "sse";
+      response: Response;
+      handle: RoundHandle;
+    }
+  | {
+      kind: "json";
+      completion: ParsedCompletion;
+    };
 
 function parseCompletion(
   payload: unknown,
@@ -478,30 +604,42 @@ function parseCompletion(
   };
 }
 
-async function callOpenRouter(
+function assertFinishReason(finishReason: string | null): void {
+  if (finishReason === "length") {
+    throw new RoundError(
+      502,
+      "invalid_model_response",
+      "The AI response was cut off. Please ask a shorter question.",
+    );
+  }
+
+  if (finishReason === "content_filter") {
+    throw new RoundError(
+      502,
+      "invalid_model_response",
+      "The AI service could not complete this response.",
+    );
+  }
+}
+
+/**
+ * Sends one request and returns as soon as the response headers arrive.
+ * A text/event-stream body is left unread for consumeRound. Anything else is
+ * treated as a complete (non-streaming) completion: a documented fallback for
+ * providers that ignore `stream: true`.
+ */
+async function openRound(
   messages: ModelMessage[],
   apiKey: string,
   model: string,
   dependencies: ChatDependencies,
-):
-  Promise<
-    | {
-        ok: true;
-        completion: ParsedCompletion;
-      }
-    | {
-        ok: false;
-        status: number;
-        code:
-          | "upstream_error"
-          | "upstream_timeout"
-          | "invalid_model_response";
-        message: string;
-      }
-  > {
+  context: RunContext,
+): Promise<RoundSource> {
   const fetcher = dependencies.fetch ?? fetch;
-  const timeoutMs =
-    dependencies.timeoutMs ?? DEFAULT_TIMEOUT_MS;
+  const handle = createRoundHandle(
+    dependencies.timeoutMs ?? DEFAULT_TIMEOUT_MS,
+    context.signal,
+  );
 
   let response: Response;
 
@@ -521,292 +659,657 @@ async function callOpenRouter(
         tool_choice: "auto",
         temperature: 0.1,
         max_tokens: MAX_COMPLETION_TOKENS,
+        stream: true,
       }),
 
-      signal: AbortSignal.timeout(timeoutMs),
+      signal: handle.signal,
     });
   } catch (error) {
-    const timedOut =
-      error instanceof Error &&
-      (error.name === "TimeoutError" ||
-        error.name === "AbortError");
+    handle.clear();
 
-    dependencies.logError?.(
-      timedOut
-        ? "OpenRouter request timed out."
-        : "OpenRouter request failed.",
+    const failure = classifyFailure(
       error,
+      handle,
+      context,
+      new RoundError(
+        502,
+        "upstream_error",
+        "The AI service could not be reached. Please try again.",
+      ),
     );
 
-    return {
-      ok: false,
-      status: 502,
-      code: timedOut
-        ? "upstream_timeout"
-        : "upstream_error",
-      message: timedOut
-        ? "The AI service took too long to respond. Please try again."
-        : "The AI service could not be reached. Please try again.",
-    };
+    if (failure instanceof RoundError) {
+      dependencies.logError?.(
+        failure.code === "upstream_timeout"
+          ? "OpenRouter request timed out."
+          : "OpenRouter request failed.",
+        error,
+      );
+    }
+
+    throw failure;
   }
 
   if (!response.ok) {
+    handle.clear();
+    await response.body?.cancel().catch(() => undefined);
+
     dependencies.logError?.(
       `OpenRouter returned HTTP ${response.status}.`,
     );
 
-    return {
-      ok: false,
-      status: 502,
-      code: "upstream_error",
-      message:
-        "The AI service returned an error. Please try again.",
-    };
+    throw new RoundError(
+      502,
+      "upstream_error",
+      "The AI service returned an error. Please try again.",
+    );
+  }
+
+  const contentType =
+    response.headers.get("content-type") ?? "";
+
+  if (contentType.includes("text/event-stream")) {
+    return { kind: "sse", response, handle };
   }
 
   let payload: unknown;
 
   try {
     payload = await response.json();
-  } catch {
-    return {
-      ok: false,
-      status: 502,
-      code: "invalid_model_response",
-      message:
+  } catch (error) {
+    handle.clear();
+
+    throw classifyFailure(
+      error,
+      handle,
+      context,
+      new RoundError(
+        502,
+        "invalid_model_response",
         "The AI service returned an unreadable response.",
-    };
+      ),
+    );
   }
+
+  handle.clear();
 
   const parsed = parseCompletion(payload);
 
   if (!parsed.ok) {
-    return {
-      ok: false,
-      status: 502,
-      code: "invalid_model_response",
-      message: parsed.message,
-    };
-  }
-
-  if (parsed.completion.finishReason === "length") {
-    return {
-      ok: false,
-      status: 502,
-      code: "invalid_model_response",
-      message:
-        "The AI response was cut off. Please ask a shorter question.",
-    };
-  }
-
-  if (
-    parsed.completion.finishReason ===
-    "content_filter"
-  ) {
-    return {
-      ok: false,
-      status: 502,
-      code: "invalid_model_response",
-      message:
-        "The AI service could not complete this response.",
-    };
-  }
-
-  return {
-    ok: true,
-    completion: parsed.completion,
-  };
-}
-
-function getOrderCoverageWarning(
-  range: unknown,
-): string | null {
-  if (!isRecord(range)) {
-    return null;
-  }
-
-  const start = range.start;
-  const end = range.end;
-
-  if (!isIsoDate(start) || !isIsoDate(end)) {
-    return null;
-  }
-
-  const outside =
-    end < ORDER_DATE_COVERAGE.start ||
-    start > ORDER_DATE_COVERAGE.end;
-
-  if (outside) {
-    return (
-      `The requested order-date range ${start} to ${end} ` +
-      `is outside the available dataset coverage ` +
-      `(${ORDER_DATE_COVERAGE.start} to ` +
-      `${ORDER_DATE_COVERAGE.end}). No numerical result ` +
-      `should be reported for that period.`
+    throw new RoundError(
+      502,
+      "invalid_model_response",
+      parsed.message,
     );
   }
 
-  const partial =
-    start < ORDER_DATE_COVERAGE.start ||
-    end > ORDER_DATE_COVERAGE.end;
+  assertFinishReason(parsed.completion.finishReason);
 
-  if (!partial) {
-    return null;
+  return { kind: "json", completion: parsed.completion };
+}
+
+/**
+ * Reads the next chunk but also rejects as soon as the signal aborts, so a
+ * stalled upstream is cut off even if its body never errors by itself.
+ */
+function readOrAbort(
+  reader: ReadableStreamDefaultReader<Uint8Array>,
+  signal: AbortSignal,
+): Promise<ReadableStreamReadResult<Uint8Array>> {
+  if (signal.aborted) {
+    return Promise.reject(new Error("aborted"));
   }
 
-  const effectiveStart =
-    start < ORDER_DATE_COVERAGE.start
-      ? ORDER_DATE_COVERAGE.start
-      : start;
+  return new Promise((resolve, reject) => {
+    const onAbort = () => reject(new Error("aborted"));
 
-  const effectiveEnd =
-    end > ORDER_DATE_COVERAGE.end
-      ? ORDER_DATE_COVERAGE.end
-      : end;
+    signal.addEventListener("abort", onAbort, { once: true });
 
-  return (
-    `PARTIAL COVERAGE: The requested range is ${start} ` +
-    `to ${end}, but the available order-date coverage is ` +
-    `${ORDER_DATE_COVERAGE.start} to ` +
-    `${ORDER_DATE_COVERAGE.end}. The result represents ` +
-    `only ${effectiveStart} to ${effectiveEnd}.`
+    reader.read().then(
+      (value) => {
+        signal.removeEventListener("abort", onAbort);
+        resolve(value);
+      },
+      (error: unknown) => {
+        signal.removeEventListener("abort", onAbort);
+        reject(error);
+      },
+    );
+  });
+}
+
+type PartialToolCall = {
+  id: string | undefined;
+  name: string;
+  args: string;
+};
+
+/**
+ * Reads one round to the end, calling onText for every text delta as it
+ * arrives. Tool calls are only returned once the stream has finished, so an
+ * incomplete call can never be executed.
+ */
+async function consumeRound(
+  source: RoundSource,
+  onText: (delta: string) => void,
+  dependencies: ChatDependencies,
+  context: RunContext,
+): Promise<ParsedCompletion> {
+  if (source.kind === "json") {
+    if (source.completion.content) {
+      onText(source.completion.content);
+    }
+
+    return source.completion;
+  }
+
+  const { response, handle } = source;
+
+  if (!response.body) {
+    handle.clear();
+
+    throw new RoundError(
+      502,
+      "invalid_model_response",
+      "The AI service returned an unreadable response.",
+    );
+  }
+
+  const reader = response.body.getReader();
+  const decoder = new TextDecoder();
+
+  let buffer = "";
+  let content = "";
+  let reasoning = "";
+  const reasoningDetails: unknown[] = [];
+  let finishReason: string | null = null;
+  const calls = new Map<number, PartialToolCall>();
+
+  const bad = (message: string) =>
+    new RoundError(502, "invalid_model_response", message);
+
+  const processLine = (line: string): void => {
+    if (!line || line.startsWith(":")) {
+      return;
+    }
+
+    if (!line.startsWith("data:")) {
+      return;
+    }
+
+    const data = line.slice(5).trim();
+
+    if (data === "[DONE]") {
+      return;
+    }
+
+    let chunk: unknown;
+
+    try {
+      chunk = JSON.parse(data);
+    } catch {
+      throw bad("The AI service returned an unreadable response.");
+    }
+
+    if (!isRecord(chunk)) {
+      return;
+    }
+
+    if (chunk.error !== undefined) {
+      dependencies.logError?.(
+        "OpenRouter reported an error mid-stream.",
+        chunk.error,
+      );
+
+      throw new RoundError(
+        502,
+        "upstream_error",
+        "The AI service returned an error. Please try again.",
+      );
+    }
+
+    const choice = Array.isArray(chunk.choices)
+      ? chunk.choices[0]
+      : undefined;
+
+    if (!isRecord(choice)) {
+      return; // for example a usage-only chunk
+    }
+
+    const delta = isRecord(choice.delta)
+      ? choice.delta
+      : isRecord(choice.message)
+        ? choice.message
+        : {};
+
+    if (
+      typeof delta.content === "string" &&
+      delta.content.length > 0
+    ) {
+      content += delta.content;
+      onText(delta.content);
+    }
+
+    if (typeof delta.reasoning === "string") {
+      reasoning += delta.reasoning;
+    }
+
+    if (Array.isArray(delta.reasoning_details)) {
+      reasoningDetails.push(...delta.reasoning_details);
+    }
+
+    if (Array.isArray(delta.tool_calls)) {
+      delta.tool_calls.forEach((raw: unknown, position: number) => {
+        if (!isRecord(raw)) {
+          throw bad("The model returned an invalid tool call.");
+        }
+
+        const index =
+          typeof raw.index === "number" ? raw.index : position;
+
+        const entry: PartialToolCall = calls.get(index) ?? {
+          id: undefined,
+          name: "",
+          args: "",
+        };
+
+        if (typeof raw.id === "string" && raw.id) {
+          entry.id = raw.id;
+        }
+
+        if (isRecord(raw.function)) {
+          if (
+            typeof raw.function.name === "string" &&
+            raw.function.name &&
+            !entry.name
+          ) {
+            entry.name = raw.function.name;
+          }
+
+          if (typeof raw.function.arguments === "string") {
+            entry.args += raw.function.arguments;
+          }
+        }
+
+        calls.set(index, entry);
+      });
+    }
+
+    if (typeof choice.finish_reason === "string") {
+      finishReason = choice.finish_reason;
+    }
+  };
+
+  try {
+    while (true) {
+      let result: ReadableStreamReadResult<Uint8Array>;
+
+      try {
+        result = await readOrAbort(reader, handle.signal);
+      } catch (error) {
+        throw classifyFailure(
+          error,
+          handle,
+          context,
+          new RoundError(
+            502,
+            "upstream_error",
+            "The AI service connection was interrupted. Please try again.",
+          ),
+        );
+      }
+
+      if (result.done) {
+        break;
+      }
+
+      handle.touch();
+
+      buffer += decoder.decode(result.value, {
+        stream: true,
+      });
+
+      let newline: number;
+
+      while ((newline = buffer.indexOf("\n")) !== -1) {
+        const line = buffer
+          .slice(0, newline)
+          .replace(/\r$/, "");
+
+        buffer = buffer.slice(newline + 1);
+        processLine(line);
+      }
+    }
+
+    buffer += decoder.decode();
+
+    if (buffer.trim()) {
+      processLine(buffer.replace(/\r$/, ""));
+    }
+  } finally {
+    handle.clear();
+    await reader.cancel().catch(() => undefined);
+  }
+
+  assertFinishReason(finishReason);
+
+  const toolCalls: OpenRouterToolCall[] = [];
+
+  if (calls.size > 0) {
+    // A tool call is only complete once the model has said it is finished.
+    if (finishReason === null) {
+      throw bad(
+        "The AI response ended before the tool request was complete.",
+      );
+    }
+
+    for (const index of [...calls.keys()].sort((a, b) => a - b)) {
+      const call = calls.get(index) as PartialToolCall;
+
+      if (!call.name) {
+        throw bad("The model returned an invalid tool call.");
+      }
+
+      toolCalls.push({
+        id: call.id ?? `call_${index}`,
+        type: "function",
+        function: {
+          name: call.name,
+          arguments: call.args,
+        },
+      });
+    }
+  }
+
+  return {
+    content,
+    toolCalls,
+    finishReason,
+    reasoning: reasoning || undefined,
+    reasoningDetails:
+      reasoningDetails.length > 0 ? reasoningDetails : undefined,
+  };
+}
+
+// ---------------------------------------------------------------------------
+// Tool results
+// ---------------------------------------------------------------------------
+
+function serializeForModel(
+  payload: unknown,
+  toolName: string,
+): { text: string; tooLarge: boolean } {
+  const serialized = JSON.stringify(payload);
+
+  if (serialized.length > MAX_TOOL_RESULT_CHARS) {
+    return {
+      tooLarge: true,
+      text: JSON.stringify({
+        ok: false,
+        tool: toolName,
+        error: {
+          code: "result_too_large",
+          message:
+            "The result is too large to pass to the AI. Try a shorter date range.",
+        },
+      }),
+    };
+  }
+
+  return { text: serialized, tooLarge: false };
+}
+
+// ---------------------------------------------------------------------------
+// Response helpers
+// ---------------------------------------------------------------------------
+
+const SSE_HEADERS = {
+  "Content-Type": "text/event-stream; charset=utf-8",
+  "Cache-Control": "no-cache, no-transform",
+  "X-Accel-Buffering": "no",
+  "X-Content-Type-Options": "nosniff",
+};
+
+function eventsResponse(
+  events: StreamEvent[],
+): Response {
+  return new Response(
+    events.map(encodeSseEvent).join(""),
+    {
+      status: 200,
+      headers: SSE_HEADERS,
+    },
   );
 }
 
-function safeToolResult(
-  result: unknown,
-  toolName: string,
-): string {
-  if (!isRecord(result)) {
-    return JSON.stringify({
-      ok: false,
-      tool: toolName,
-      error: {
-        code: "invalid_tool_result",
-        message:
-          "The tool returned an invalid result.",
-      },
-    });
-  }
+type RunArguments = {
+  emit: (event: StreamEvent) => void;
+  first: RoundSource;
+  messages: ModelMessage[];
+  apiKey: string;
+  model: string;
+  dependencies: ChatDependencies;
+  context: RunContext;
+  dataset: DatasetConfig;
+};
 
-  let safeResult: unknown = result;
+/** The tool-calling loop. Never throws: every failure becomes an `error` event. */
+async function runConversation(
+  args: RunArguments,
+): Promise<void> {
+  const {
+    emit,
+    messages,
+    apiKey,
+    model,
+    dependencies,
+    context,
+    dataset,
+  } = args;
 
-  if (result.ok === true) {
-    const meta = isRecord(result.meta)
-      ? result.meta
-      : {};
+  emit({
+    type: "meta",
+    dataset: {
+      asOf: dataset.asOf,
+      coverageStart: dataset.coverageStart,
+      coverageEnd: dataset.coverageEnd,
+    },
+  });
 
-    if (meta.dateBasis === "order_date") {
-      const warning = getOrderCoverageWarning(
-        result.range,
+  const loader = createRequestLoader();
+  const window = {
+    start: dataset.coverageStart,
+    end: dataset.coverageEnd,
+  };
+
+  let totalToolCalls = 0;
+  let emittedText = false;
+  let source: RoundSource | null = args.first;
+
+  try {
+    for (
+      let round = 0;
+      round < MAX_ROUNDS;
+      round += 1
+    ) {
+      if (context.signal.aborted && !context.deadlineHit()) {
+        return;
+      }
+
+      if (source === null) {
+        source = await openRound(
+          messages,
+          apiKey,
+          model,
+          dependencies,
+          context,
+        );
+      }
+
+      let needsSeparator = emittedText;
+
+      const onText = (delta: string): void => {
+        if (!delta) {
+          return;
+        }
+
+        if (needsSeparator) {
+          emit({ type: "text", delta: "\n\n" });
+          needsSeparator = false;
+        }
+
+        emittedText = true;
+        emit({ type: "text", delta });
+      };
+
+      const completion = await consumeRound(
+        source,
+        onText,
+        dependencies,
+        context,
       );
 
-      if (warning) {
-        if (
-          warning.startsWith(
-            "The requested order-date range",
-          )
-        ) {
-          safeResult = {
+      source = null;
+
+      const toolCalls = completion.toolCalls;
+
+      if (toolCalls.length === 0) {
+        if (!completion.content.trim()) {
+          throw new RoundError(
+            502,
+            "invalid_model_response",
+            "The AI service returned an empty answer.",
+          );
+        }
+
+        emit({ type: "done" });
+        return;
+      }
+
+      if (
+        toolCalls.length > MAX_CALLS_PER_ROUND ||
+        totalToolCalls + toolCalls.length > MAX_TOTAL_CALLS
+      ) {
+        throw new RoundError(
+          502,
+          "tool_limit_reached",
+          "The assistant needed too many data operations to answer. Try a simpler question.",
+        );
+      }
+
+      totalToolCalls += toolCalls.length;
+
+      messages.push({
+        role: "assistant",
+        content: completion.content || null,
+        tool_calls: toolCalls,
+
+        ...(completion.reasoning
+          ? { reasoning: completion.reasoning }
+          : {}),
+
+        ...(completion.reasoningDetails
+          ? { reasoning_details: completion.reasoningDetails }
+          : {}),
+      });
+
+      for (const [position, call] of toolCalls.entries()) {
+        const toolName = call.function.name;
+
+        let result: unknown;
+
+        try {
+          result = await executeTool(
+            toolName,
+            call.function.arguments,
+            {
+              loader,
+              today: dataset.asOf,
+              onInternalError: (error) =>
+                dependencies.logError?.(
+                  "A data operation failed.",
+                  error,
+                ),
+            },
+          );
+        } catch {
+          result = {
             ok: false,
             tool: toolName,
             error: {
-              code: "outside_data_coverage",
-              message: warning,
+              code: "tool_execution_failed",
+              message:
+                "The data operation could not be completed.",
             },
           };
-        } else {
-          safeResult = {
-            ...result,
-            coverage_warning: warning,
-          };
+        }
+
+        const outcome = guardToolResult(
+          result,
+          toolName,
+          window,
+        );
+
+        const serialized = serializeForModel(
+          outcome.payload,
+          toolName,
+        );
+
+        messages.push({
+          role: "tool",
+          tool_call_id: call.id,
+          name: toolName,
+          content: serialized.text,
+        });
+
+        if (outcome.accepted && !serialized.tooLarge) {
+          const chart = buildChartPayload(
+            outcome.accepted,
+            `r${round}-${position}`,
+          );
+
+          if (chart) {
+            emit({ type: "data", chart });
+          }
         }
       }
     }
 
-    if (meta.dateBasis === "return_date") {
-      safeResult = {
-        ...result,
-        coverage_warning:
-          "Return figures represent recorded return information present in the supplied CSV. Complete return-date coverage has not been independently verified.",
-      };
-    }
-  }
-
-  const serialized = JSON.stringify(
-    safeResult,
-  );
-
-  if (
-    serialized.length >
-    MAX_TOOL_RESULT_CHARS
-  ) {
-    return JSON.stringify({
-      ok: false,
-      tool: toolName,
-      error: {
-        code: "result_too_large",
-        message:
-          "The result is too large to pass to the AI. Try a shorter date range.",
-      },
-    });
-  }
-
-  return serialized;
-}
-
-function splitIntoChunks(
-  value: string,
-): string[] {
-  const characters = Array.from(value);
-  const chunks: string[] = [];
-
-  for (
-    let index = 0;
-    index < characters.length;
-    index += RESPONSE_CHUNK_CHARS
-  ) {
-    chunks.push(
-      characters
-        .slice(
-          index,
-          index + RESPONSE_CHUNK_CHARS,
-        )
-        .join(""),
+    throw new RoundError(
+      502,
+      "tool_limit_reached",
+      "The assistant reached its data-operation limit before completing the answer. Try a simpler question.",
     );
-  }
+  } catch (error) {
+    if (error instanceof ClientAbort) {
+      return;
+    }
 
-  return chunks;
-}
+    if (context.signal.aborted && !context.deadlineHit()) {
+      return;
+    }
 
-function textResponse(text: string): Response {
-  const encoder = new TextEncoder();
-  const chunks = splitIntoChunks(text);
+    const failure =
+      error instanceof RoundError
+        ? error
+        : context.deadlineHit()
+          ? new RoundError(502, "upstream_timeout", TIMEOUT_MESSAGE)
+          : new RoundError(
+              502,
+              "upstream_error",
+              "The AI service could not complete this request. Please try again.",
+            );
 
-  const stream =
-    new ReadableStream<Uint8Array>({
-      start(controller) {
-        for (const chunk of chunks) {
-          controller.enqueue(
-            encoder.encode(chunk),
-          );
-        }
+    if (!(error instanceof RoundError)) {
+      dependencies.logError?.("Unexpected chat failure.", error);
+    }
 
-        controller.close();
-      },
+    emit({
+      type: "error",
+      code: failure.code,
+      message: failure.publicMessage,
     });
-
-  return new Response(stream, {
-    status: 200,
-    headers: {
-      "Content-Type":
-        "text/plain; charset=utf-8",
-      "Cache-Control":
-        "no-cache, no-transform",
-      "X-Content-Type-Options":
-        "nosniff",
-    },
-  });
+  }
 }
 
 export async function handleChatRequest(
@@ -874,7 +1377,8 @@ export async function handleChatRequest(
     !apiKey ||
     apiKey ===
       "your_openrouter_api_key_here" ||
-    !model
+    !model ||
+    model === "provider/model-name:free"
   ) {
     return jsonError(
       503,
@@ -883,14 +1387,12 @@ export async function handleChatRequest(
     );
   }
 
-  const today =
-    getAddisAbabaDate();
+  const dataset = getDatasetConfig(env);
 
   const messages: ModelMessage[] = [
     {
       role: "system",
-      content:
-        buildSystemPrompt(today),
+      content: buildSystemPrompt(dataset),
     },
 
     ...parsedRequest.data.messages.map(
@@ -912,150 +1414,109 @@ export async function handleChatRequest(
     );
 
   if (unsupported) {
-    return textResponse(
-      `I can't calculate ${unsupported} from the available Shopify export. ` +
-        `The current dataset supports sales, orders, average order value, ` +
-        `top products by revenue, and recorded returns.`,
-    );
+    return eventsResponse([
+      {
+        type: "meta",
+        dataset: {
+          asOf: dataset.asOf,
+          coverageStart: dataset.coverageStart,
+          coverageEnd: dataset.coverageEnd,
+        },
+      },
+      {
+        type: "text",
+        delta:
+          `I can't calculate ${unsupported.label} from the available Shopify export. ` +
+          `The current dataset supports sales, orders, average order value, ` +
+          `top products by revenue, and recorded returns.`,
+      },
+      { type: "done" },
+    ]);
   }
 
-  /**
-   * Request-scoped loader.
-   *
-   * Every tool call in this request shares the same
-   * cached CSV load.
-   */
-  const loader =
-    createRequestLoader();
+  const context = createRunContext(
+    request,
+    dependencies.deadlineMs ?? DEFAULT_DEADLINE_MS,
+  );
 
-  let totalToolCalls = 0;
+  // The first upstream call happens before the response is created, so
+  // configuration, connection and provider problems still get a real HTTP
+  // status. Everything after this point is reported in-band.
+  let first: RoundSource;
 
-  for (
-    let round = 0;
-    round < MAX_ROUNDS;
-    round += 1
-  ) {
-    const upstream =
-      await callOpenRouter(
+  try {
+    first = await openRound(
+      messages,
+      apiKey,
+      model,
+      dependencies,
+      context,
+    );
+  } catch (error) {
+    context.dispose();
+
+    if (error instanceof RoundError) {
+      return jsonError(
+        error.status,
+        error.code,
+        error.publicMessage,
+      );
+    }
+
+    return new Response(null, { status: 499 });
+  }
+
+  const encoder = new TextEncoder();
+
+  const stream = new ReadableStream<Uint8Array>({
+    start(controller) {
+      let closed = false;
+
+      const emit = (event: StreamEvent): void => {
+        if (closed) {
+          return;
+        }
+
+        try {
+          controller.enqueue(
+            encoder.encode(encodeSseEvent(event)),
+          );
+        } catch {
+          closed = true;
+        }
+      };
+
+      void runConversation({
+        emit,
+        first,
         messages,
         apiKey,
         model,
         dependencies,
-      );
+        context,
+        dataset,
+      }).finally(() => {
+        context.dispose();
 
-    if (!upstream.ok) {
-      return jsonError(
-        upstream.status,
-        upstream.code,
-        upstream.message,
-      );
-    }
+        if (!closed) {
+          closed = true;
 
-    const completion =
-      upstream.completion;
-
-    const toolCalls =
-      completion.toolCalls;
-
-    if (toolCalls.length === 0) {
-      const answer =
-        completion.content.trim();
-
-      if (!answer) {
-        return jsonError(
-          502,
-          "invalid_model_response",
-          "The AI service returned an empty answer.",
-        );
-      }
-
-      return textResponse(answer);
-    }
-
-    if (
-      toolCalls.length >
-        MAX_CALLS_PER_ROUND ||
-      totalToolCalls +
-          toolCalls.length >
-        MAX_TOTAL_CALLS
-    ) {
-      return jsonError(
-        502,
-        "tool_limit_reached",
-        "The assistant needed too many data operations to answer. Try a simpler question.",
-      );
-    }
-
-    totalToolCalls +=
-      toolCalls.length;
-
-    messages.push({
-      role: "assistant",
-      content:
-        completion.content ||
-        null,
-      tool_calls: toolCalls,
-
-      ...(completion.reasoning
-        ? {
-            reasoning:
-              completion.reasoning,
+          try {
+            controller.close();
+          } catch {
+            // already closed by a client cancel
           }
-        : {}),
-
-      ...(completion.reasoningDetails
-        ? {
-            reasoning_details:
-              completion.reasoningDetails,
-          }
-        : {}),
-    });
-
-    for (const call of toolCalls) {
-      const toolName =
-        call.function.name;
-
-      let result: unknown;
-
-      try {
-        result =
-          await executeTool(
-            toolName,
-            call.function.arguments,
-            {
-              loader,
-              today,
-            },
-          );
-      } catch {
-        result = {
-          ok: false,
-          tool: toolName,
-          error: {
-            code:
-              "tool_execution_failed",
-            message:
-              "The data operation could not be completed.",
-          },
-        };
-      }
-
-      messages.push({
-        role: "tool",
-        tool_call_id: call.id,
-        name: toolName,
-        content:
-          safeToolResult(
-            result,
-            toolName,
-          ),
+        }
       });
-    }
-  }
+    },
 
-  return jsonError(
-    502,
-    "tool_limit_reached",
-    "The assistant reached its data-operation limit before completing the answer. Try a simpler question.",
-  );
+    cancel() {
+      context.abort();
+    },
+  });
+
+  return new Response(stream, {
+    status: 200,
+    headers: SSE_HEADERS,
+  });
 }

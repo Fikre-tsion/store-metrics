@@ -6,7 +6,15 @@
     "dev": "next dev",
     "build": "next build",
     "start": "next start",
-    "lint": "eslint"
+    "lint": "eslint",
+    "typecheck": "tsc --noEmit",
+    "test:metrics": "tsx scripts/test-metrics.ts",
+    "test:tools": "tsx scripts/test-tools.ts",
+    "test:chat-route": "tsx scripts/test-chat-route.ts",
+    "test:coverage": "tsx scripts/test-coverage.ts",
+    "test:chat": "tsx scripts/test-chat-orchestration.ts",
+    "test:frontend": "tsx scripts/test-frontend.ts",
+    "test": "npm run test:metrics && npm run test:tools && npm run test:chat-route && npm run test:coverage && npm run test:chat && npm run test:frontend"
   },
   "dependencies": {
     "next": "16.4.6",

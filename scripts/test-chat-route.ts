@@ -466,6 +466,185 @@ async function main(): Promise<void> {
     },
   );
 
+  await test(
+    "unsupported-metric reply names the metric and never contains [object Object]",
+    async () => {
+      for (const [question, name] of [
+        ["What is our customer lifetime value?", /customer lifetime value/i],
+        ["What is our ROAS?", /ROAS/i],
+        ["What was our profit last month?", /profit/i],
+      ] as const) {
+        const response =
+          await handleChatRequest(
+            makeRequest({
+              messages: [
+                {
+                  role: "user",
+                  content: question,
+                },
+              ],
+            }),
+            {
+              env: {
+                OPENROUTER_API_KEY:
+                  "test-key",
+                OPENROUTER_MODEL:
+                  "test-model",
+              },
+              fetch: (async () => {
+                throw new Error(
+                  "OpenRouter must not be called",
+                );
+              }) as typeof fetch,
+            },
+          );
+
+        assert.equal(
+          response.status,
+          200,
+        );
+
+        const body =
+          await response.text();
+
+        assert.equal(
+          body.includes(
+            "[object Object]",
+          ),
+          false,
+          question,
+        );
+
+        assert.match(
+          body,
+          name,
+        );
+
+        assert.match(
+          body,
+          /can't calculate/i,
+        );
+      }
+    },
+  );
+
+  await test(
+    "unsupported-metric reply is an event stream that starts with meta and ends with done",
+    async () => {
+      const response =
+        await handleChatRequest(
+          makeRequest({
+            messages: [
+              {
+                role: "user",
+                content:
+                  "What is our customer lifetime value?",
+              },
+            ],
+          }),
+          {
+            env: {
+              OPENROUTER_API_KEY:
+                "test-key",
+              OPENROUTER_MODEL:
+                "test-model",
+            },
+          },
+        );
+
+      assert.match(
+        response.headers.get(
+          "content-type",
+        ) ?? "",
+        /text\/event-stream/,
+      );
+
+      const body =
+        (await response.text()).trim();
+
+      assert.equal(
+        body.startsWith("event: meta"),
+        true,
+      );
+
+      assert.equal(
+        body.endsWith(
+          "event: done\ndata: {}",
+        ),
+        true,
+      );
+    },
+  );
+
+  await test(
+    "a normal answer is delivered as an event stream with the dataset reference date first",
+    async () => {
+      const response =
+        await handleChatRequest(
+          makeRequest({
+            messages: [
+              {
+                role: "user",
+                content: "Hello",
+              },
+            ],
+          }),
+          {
+            env: {
+              OPENROUTER_API_KEY:
+                "test-key",
+              OPENROUTER_MODEL:
+                "test-model",
+            },
+            fetch: fakeFetch(
+              completion("Hi there."),
+            ),
+          },
+        );
+
+      assert.equal(
+        response.status,
+        200,
+      );
+
+      assert.match(
+        response.headers.get(
+          "content-type",
+        ) ?? "",
+        /text\/event-stream/,
+      );
+
+      const body =
+        (await response.text()).trim();
+
+      assert.equal(
+        body.startsWith("event: meta"),
+        true,
+      );
+
+      assert.equal(
+        body.includes(
+          '"asOf":"2025-10-27"',
+        ),
+        true,
+      );
+
+      assert.equal(
+        body.includes(
+          'event: text\ndata: {"delta":"Hi there."}',
+        ),
+        true,
+      );
+
+      assert.equal(
+        body.endsWith(
+          "event: done\ndata: {}",
+        ),
+        true,
+      );
+    },
+  );
+
   console.log(
     "\n------------------------------",
   );

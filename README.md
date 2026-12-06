@@ -1,417 +1,198 @@
 # Store Metrics
 
-Analytics for a Shopify **Store Order History** export (May–October 2025), built with Next.js and TypeScript.
+A zero-cost analytics assistant for a Shopify **Store Order History** export (May to October 2025). A merchant asks a question in plain language and gets an answer plus a chart. Built with Next.js, React, TypeScript, OpenRouter and a CSV file. There is no database and there are no paid services.
 
-This project provides five metrics that help a store understand sales, orders, product performance, and returns over an exact date range.
+## 1. What it does
 
-## 1. Metrics
+- Chat interface with streaming answers, charts, stop, retry and clear.
+- The language model never does the maths. It chooses one of five tools, and the tools calculate from the CSV.
+- Every result is checked against the dataset's coverage before the model or the browser sees it, so a period the data knows nothing about is never reported as zero.
 
-Each metric accepts an exact start date and end date.
+## 2. Supported metrics
 
-| Metric | Date column | What it answers |
+Exactly five. Nothing else is calculated, and unsupported questions (profit, ROAS, CLV, inventory and similar) are refused.
+
+| Metric | Date column | Chart |
 |---|---|---|
-| `returnsByProduct` | `return_date` | Which products were returned, and how much was refunded? |
-| `salesByDay` | `order_date` | How much revenue was generated each day? |
-| `ordersByDay` | `order_date` | How many distinct orders were placed each day? |
-| `averageOrderValue` | `order_date` | What was the average revenue per order? |
-| `topProductsByRevenue` | `order_date` | Which products generated the most revenue? |
+| `salesByDay` | `order_date` | Line chart |
+| `ordersByDay` | `order_date` | Column chart |
+| `averageOrderValue` | `order_date` | KPI cards |
+| `topProductsByRevenue` | `order_date` | Horizontal bars |
+| `returnsByProduct` | `return_date` | Horizontal bars |
 
-For complete metric definitions and calculation details, see [metrics.md](./metrics.md).
+Definitions and calculation details: [metrics.md](./metrics.md). Date presets and rules: [date-rules.md](./date-rules.md).
 
-For date presets and date-handling rules, see [date-rules.md](./date-rules.md).
+## 3. Architecture
 
-## 2. Project Structure
-
-Place the files in the root of your Next.js project, which is the folder containing `package.json`.
-
-```text
-store-metrics/
-├── data/
-│   └── Store Order History, May to October 2025.csv
-├── lib/
-│   └── metrics.ts
-├── scripts/
-│   └── test-metrics.ts
-├── metrics.md
-├── date-rules.md
-├── README.md
-├── package.json
-└── ...
+```
+Browser (components/chat-app.tsx, components/charts.tsx, lib/chat-client.ts)
+   |  POST /api/chat  {messages}                    ^  text/event-stream
+   v                                                |
+app/api/chat/route.ts      origin check + rate limit (lib/request-guard.ts)
+   v
+lib/chat.ts                validation, unsupported-metric refusal, bounded tool loop,
+   |                       streaming from OpenRouter
+   |-- OpenRouter (free model)   text deltas and tool calls
+   |-- lib/tools.ts              validates arguments, runs a metric
+   |      '-- lib/metrics.ts     CSV parsing, date rules, the five calculations
+   |-- lib/coverage.ts           coverage guard on every tool result
+   '-- lib/chart-data.ts         chart payloads built only from guarded results
 ```
 
-**Important:**
+`lib/metrics.ts` is the original, tested metrics engine and is not modified by the chat or UI work.
 
-- The CSV file must be placed inside the `data/` directory.
-- Its filename must match exactly, including spaces and the comma.
-- If the project uses a `src/` directory, place `metrics.ts` in `src/lib/` and update the test script import from `../lib/metrics` to `../src/lib/metrics`.
-- Keep `data/`, `scripts/`, `metrics.md`, `date-rules.md`, and `README.md` at the project root.
+## 4. CSV format and coverage
 
-## 3. Installation and Setup
+- File: `data/Store Order History, May to October 2025.csv`, one row per order line item.
+- Columns the code needs: order id, line item id, order date, product id, product title, quantity, line total, returned flag, return date, refund amount. Extra columns are ignored. A missing required column is an error.
+- The newest order and return in the file are dated **2025-10-27**.
+- Coverage window: `DATASET_COVERAGE_START` (default 2025-05-01) to `DATASET_AS_OF` (default 2025-10-27).
 
-Run the following commands from the project root.
+Coverage rules, applied by `lib/coverage.ts` using the date column that belongs to each metric (`return_date` for returns):
 
-### Install dependencies
+| Requested period | Result |
+|---|---|
+| Fully inside the window | Normal result. If it has no activity, zero or none is a real result and says so. |
+| Partly inside | Clipped to the window, flagged as partial coverage. Daily series are not zero-filled past the end of the data. |
+| Entirely outside | Structured `outside_data_coverage` error. No figures and no chart. |
 
-Install the TypeScript test runner:
+## 5. Dataset reference date
+
+The CSV is historical, so "last week" is measured from `DATASET_AS_OF` (default **2025-10-27**), not from the machine's clock. From that date, `lastWeek` is October 20 to 26. The interface shows a banner with the covered range and the reference date, and every chart shows its date range. If you know the export really covers through October 31, set `DATASET_AS_OF=2025-10-31`.
+
+## 6. Environment variables
+
+Copy [.env.example](./.env.example) to `.env.local`. Values below are placeholders only.
+
+| Variable | Required | Purpose |
+|---|---|---|
+| `OPENROUTER_API_KEY` | Yes | Free key from openrouter.ai. Server-side only. |
+| `OPENROUTER_MODEL` | Yes | A free model id that supports tool calling. |
+| `DATASET_AS_OF` | No | Reference date and last covered day. Default `2025-10-27`. |
+| `DATASET_COVERAGE_START` | No | First covered day. Default `2025-05-01`. |
+| `RATE_LIMIT_PER_MINUTE` | No | Requests per minute per client. Default `10`. |
+
+Never commit `.env.local`. If a key was ever shared in a file or archive, rotate it in the OpenRouter dashboard.
+
+## 7. Install and run
 
 ```bash
-npm install --save-dev tsx
+npm install
+cp .env.example .env.local     # then edit .env.local
+npm run dev                    # http://localhost:3000
 ```
 
-### Run the tests
+On Windows PowerShell use `Copy-Item .env.example .env.local`. Production: `npm run build` then `npm start`.
+
+## 8. Tests and quality checks
 
 ```bash
-npx tsx scripts/test-metrics.ts
+npm test                 # runs all six suites below, in order
+npm run typecheck        # tsc --noEmit (see the note below on a fresh clone)
+npm run lint             # ESLint
+npm run build            # production build
 ```
 
-The test script checks the metric calculations against the provided CSV and additional test cases.
+**Fresh clone:** `LayoutProps` in `app/layout.tsx` is a type that Next.js generates. Run `npx next typegen` once, or start `npm run dev` or `npm run build` once, before `npm run typecheck`. Without it `tsc` reports `Cannot find name 'LayoutProps'`; that is expected and not a code error.
 
-It prints `PASS` or `FAIL` for each check and exits with:
+Each suite can also be run on its own:
 
-- Code `0` if all tests pass.
-- Code `1` if one or more tests fail.
+| Command | Covers | Expected |
+|---|---|---|
+| `npm run test:metrics` | metric calculations, dates, CSV parsing | 42 passed |
+| `npm run test:tools` | tool layer and real-CSV golden values | 119 passed |
+| `npm run test:chat-route` | chat request handling, unsupported-metric reply, event-stream shape | 13 passed |
+| `npm run test:coverage` | reference date, coverage guard, chart data, stream protocol | 26 passed |
+| `npm run test:chat` | tool-calling loop, streaming, limits, timeouts, failures, route guard, config placeholders | 35 passed |
+| `npm run test:frontend` | page and chart rendering, stream client, message state, browser-bundle safety, end to end | 26 passed |
 
-### Optional test shortcut
+That is 261 tests in total. No test calls OpenRouter or spends credits: the model is faked. The golden values for October 20 to 26, 2025 are sales $543.50, 4 orders, AOV $135.88, P-1001 returns $657 over 3 returned line items, and P-1002 returns $135.15 over 1.
 
-Add this command to the `scripts` section of `package.json`:
+**Not covered by automated tests:** clicking, typing, Enter to send, Stop, Try again, scrolling and the mobile layout (they need a real browser), and the behavior of your chosen free OpenRouter model. Check those by hand with `npm run dev`.
+
+## 9. API contract
+
+### Request
+
+`POST /api/chat`, `Content-Type: application/json`
 
 ```json
-"test:metrics": "tsx scripts/test-metrics.ts"
+{ "messages": [ { "role": "user", "content": "What were my sales last week?" } ] }
 ```
 
-Then run:
+Between 1 and 20 messages, roles `user` or `assistant` only, each at most 4,000 characters, the last one from the user, body at most 100 KB.
 
-```bash
-npm run test:metrics
-```
+### Errors before streaming
 
-## 4. Test Coverage
+Normal HTTP status with `{ "error": { "code": "...", "message": "..." } }`.
 
-The test script contains seven test sections.
-
-| Section | Coverage |
+| Status | Code |
 |---|---|
-| A | Date rules, Monday-based weeks, this/last week, this/last month, month and year boundaries, leap February, and invalid ranges |
-| B | CSV parsing, row accounting, duplicate line-item checks, and order-date consistency |
-| C | October 20–26, 2025: all five metrics compared against expected values and an independent reference implementation |
-| D | Date boundaries, return-date filtering, multi-line orders, double-counting prevention, and split-range consistency |
-| E | Empty results |
-| F | Single-day date ranges |
-| G | Missing and invalid values using clearly labeled synthetic test rows |
+| 400, 413 | `invalid_request` |
+| 403 | `forbidden_origin` |
+| 429 | `rate_limited` (with `Retry-After`) |
+| 503 | `missing_configuration` |
+| 502 | `upstream_error`, `upstream_timeout`, `invalid_model_response` |
 
-The October 20–26 golden values were independently calculated in Python from the CSV. They are used to check the TypeScript implementation.
+### Success: Server-Sent Events
 
-**Note:** The golden values are specific to the supplied CSV. If the dataset changes, those expected values may need to be recalculated.
+`Content-Type: text/event-stream`. Each event is `event: <type>`, then `data: <one line of JSON>`, then a blank line.
 
-## 5. Local Verification Results
+| Event | Payload | Notes |
+|---|---|---|
+| `meta` | `{asOf, coverageStart, coverageEnd}` | First event. |
+| `text` | `{delta}` | Zero or more, in order. Append them. |
+| `data` | chart payload (below) | Zero or more, sent when a tool finishes. |
+| `error` | `{code, message}` | Terminal. Also `tool_limit_reached`. |
+| `done` | `{}` | Terminal on success. |
 
-The project was tested locally using the supplied CSV.
+A stream that ends with neither `done` nor `error` was cut off. The client treats that as a failure. Types: `lib/stream-protocol.ts`.
 
-### Metrics test results
+Chart payload (`lib/chart-data.ts`): `id`, `tool`, `title`, `range`, `requestedRange`, `dateBasis`, `coverage` (`full` or `partial`), `empty`, `emptyMessage`, `valueFormat`, plus one of `type: "line" | "bar"` with `points: [{x, y}]`, `type: "hbar"` with `rows: [{label, value, detail}]`, or `type: "kpi"` with `items: [{label, value, format}]`. Payloads come only from successful, coverage-checked tool results.
 
-```text
-42 passed
-0 failed
-42 total
-```
+Limits per request: 5 model rounds, 6 tool calls per round, 12 in total, 40 KB per tool result, a 30 second connection and idle timeout, and a 55 second overall ceiling.
 
-### CSV data verification
+## 10. Known limitations
 
-```text
-Date range: 2025-10-20 to 2025-10-26
+- **Free models vary.** Some free models handle tool calling or streaming poorly. If answers are wrong or fail often, try another free model. If a provider does not stream, the answer arrives in one piece and the app still works.
+- **Tool schemas are sent without `strict`.** The schemas in `lib/tools.ts` are strict-style, but `strict` is removed before sending because free providers do not all accept it. Arguments are still validated on the server.
+- **Rate limiting is best-effort.** Counters are in server memory per instance, so on serverless hosting they are not shared and reset when an instance is recycled. The client address comes from `X-Forwarded-For` or `X-Real-IP`, which are only trustworthy behind a proxy that sets them. The origin check stops other websites, not scripts. There is no authentication. Do not treat this as protection against a determined attacker.
+- **Coverage ends on the reference date.** Days after it are reported as "no information", not zero.
+- **Return coverage is not verified.** Returns reflect what is recorded in the CSV.
+- **Currency is assumed.** The CSV has no currency column. The interface formats amounts as US dollars, so confirm the store's currency.
+- **No accounts, no stored conversations.** History lives in the browser tab only.
 
-Rows read: 28
-Rows kept: 28
-Rows skipped: 0
-Data-quality issues: 0
-```
+## 11. Deployment on a $0 path
 
-### October 20–26, 2025 results
+1. Push the repository to GitHub without `.env.local`.
+2. Import it into a free Vercel Hobby project (or any free Node host).
+3. Set `OPENROUTER_API_KEY` and `OPENROUTER_MODEL` as environment variables (add the optional ones if you need them), then deploy.
+4. The CSV is read from disk at request time. If the deployed app reports a missing data file, tell Next to include it with `outputFileTracingIncludes: { "/api/chat": ["./data/**/*"] }` in `next.config.ts`.
+5. Hobby functions have a short maximum duration. The 55 second ceiling is set for a 60 second limit, so check your plan's limit.
 
-**Returns by product**
+## 12. Capturing the final screenshot
 
-| Product | Returned line items | Refund amount |
-|---|---:|---:|
-| Alpine Down Parka | 3 | 657.00 |
-| Northridge Insulated Jacket | 1 | 135.15 |
+1. Run `npm run dev` and open http://localhost:3000 in a window about 1280 pixels wide.
+2. Ask "What were my sales last week?" and wait for the answer and chart. Keep the coverage banner visible.
+3. Capture the window (Windows: Win+Shift+S, macOS: Cmd+Shift+4) and save it as `docs/screenshot.png`.
+4. Check that no API key, browser extension or personal data is in the image.
 
-**Sales by day**
+## 13. Data quality and handling
 
-| Date | Sales |
-|---|---:|
-| October 20 | 0.00 |
-| October 21 | 159.00 |
-| October 22 | 0.00 |
-| October 23 | 238.50 |
-| October 24 | 0.00 |
-| October 25 | 72.00 |
-| October 26 | 74.00 |
+`loadOrderLines()` returns `{ lines, issues, rawRowCount, skippedRowCount }`. Problem rows (missing or invalid values, bad dates or numbers, duplicate line-item ids, parsing problems) are repaired or skipped by documented rules, and each one is reported in `issues`. A missing required column is an error. The full list of decisions is in [metrics.md](./metrics.md).
 
-**Orders by day**
+## 14. Assumptions and business decisions
 
-| Date | Distinct orders |
-|---|---:|
-| October 20 | 0 |
-| October 21 | 1 |
-| October 22 | 0 |
-| October 23 | 1 |
-| October 24 | 0 |
-| October 25 | 1 |
-| October 26 | 1 |
+1. **One row is one line item.** Order counts use distinct `order_id` so multi-line orders are counted once.
+2. **Returns use `return_date`.** A product returned in the period counts even if it was ordered earlier.
+3. **Sales use `order_date`.**
+4. **Revenue uses `line_total`,** which is already net of discounts.
+5. **Tax and shipping are excluded.** The CSV has no such columns.
+6. **Currency is not in the data.** See the limitation above.
+7. **Sales are gross of refunds.** Returns are reported separately.
+8. **Unfulfilled orders count as sales.**
+9. **Returned quantity is not available.** A returned row counts as a return of that whole line.
 
-**Average order value**
+## 15. AI assistance
 
-```text
-Total sales:          543.50
-Distinct orders:      4
-Average order value:  135.88
-```
-
-**Top products by revenue**
-
-| Product | Revenue | Units sold |
-|---|---:|---:|
-| Alpine Down Parka | 197.10 | 1 |
-| Northridge Insulated Jacket | 159.00 | 1 |
-| Utility Chino | 74.00 | 1 |
-| Wool Beanie | 72.00 | 3 |
-| Leather Gloves | 41.40 | 1 |
-
-### Production build verification
-
-The Next.js production build was also run successfully:
-
-```bash
-npm run build
-```
-
-Result:
-
-```text
-Compiled successfully
-TypeScript checks completed
-Static page generation completed
-Production build successful
-```
-
-The build confirms that the current Next.js project compiles successfully. The example API route in this README is provided as an integration example and has not been independently tested inside the application.
-
-## 6. Using the Metrics in the Application
-
-The main implementation is located in:
-
-```text
-lib/metrics.ts
-```
-
-The metric functions are designed to work with the loaded order-line data and an exact date range.
-
-Example:
-
-```typescript
-import {
-  loadOrderLines,
-  resolveRange,
-  returnsByProduct,
-  salesByDay,
-  ordersByDay,
-  averageOrderValue,
-  topProductsByRevenue,
-} from "@/lib/metrics";
-
-const { lines, issues } = await loadOrderLines();
-
-const range = {
-  start: "2025-10-20",
-  end: "2025-10-26",
-};
-
-// Returns are filtered using return_date.
-const returns = returnsByProduct(lines, range);
-
-// Sales are grouped by order_date.
-const sales = salesByDay(lines, range);
-
-// Counts distinct orders per day.
-const orders = ordersByDay(lines, range);
-
-// Calculates revenue divided by distinct orders.
-const average = averageOrderValue(lines, range);
-
-// Returns the top five products by revenue.
-const topProducts = topProductsByRevenue(lines, range, 5);
-```
-
-To calculate all five metrics together:
-
-```typescript
-const metrics = computeStoreMetrics(lines, range);
-```
-
-The implementation also supports date presets:
-
-```typescript
-resolveRange("thisWeek");
-resolveRange("lastWeek");
-resolveRange("thisMonth");
-resolveRange("lastMonth");
-```
-
-See [date-rules.md](./date-rules.md) for the full definitions and timezone considerations.
-
-**Important:** `loadOrderLines()` reads from the file system. It must only be called in server-side code, such as scripts, server components, or route handlers. Do not call it inside a `"use client"` component.
-
-## 7. Example Next.js API Route
-
-The following is an example of how the metrics can be exposed through a Next.js App Router API endpoint.
-
-Create:
-
-```text
-app/api/metrics/route.ts
-```
-
-Or, if using a `src/` directory:
-
-```text
-src/app/api/metrics/route.ts
-```
-
-Example implementation:
-
-```typescript
-import { NextRequest, NextResponse } from "next/server";
-
-import {
-  computeStoreMetrics,
-  loadOrderLines,
-  resolveRange,
-  type RangePreset,
-} from "@/lib/metrics";
-
-export const runtime = "nodejs";
-
-export async function GET(req: NextRequest) {
-  const params = req.nextUrl.searchParams;
-  const preset = params.get("preset") as RangePreset | null;
-
-  try {
-    const range = preset
-      ? resolveRange(preset)
-      : {
-          start: params.get("start") ?? "",
-          end: params.get("end") ?? "",
-        };
-
-    const { lines } = await loadOrderLines();
-
-    return NextResponse.json(
-      computeStoreMetrics(lines, range)
-    );
-  } catch (error) {
-    return NextResponse.json(
-      {
-        error:
-          error instanceof Error
-            ? error.message
-            : "Unknown error",
-      },
-      { status: 400 }
-    );
-  }
-}
-```
-
-Example requests:
-
-```text
-/api/metrics?start=2025-10-20&end=2025-10-26
-```
-
-```text
-/api/metrics?preset=lastWeek
-```
-
-**Deployment consideration:** The CSV must be included in the deployed server environment. If the hosting platform does not include the `data/` directory, `loadOrderLines()` will not find the file at `process.cwd()`.
-
-This route is an example integration and has not been independently tested as an application endpoint.
-
-## 8. Data Quality and Handling
-
-The `loadOrderLines()` function returns:
-
-```typescript
-{
-  lines,
-  issues,
-  rawRowCount,
-  skippedRowCount
-}
-```
-
-The implementation handles problematic data rows through documented repair or skip decisions.
-
-Examples include:
-
-- Missing or invalid values.
-- CSV parsing problems.
-- Duplicate line-item identifiers.
-- Missing required fields.
-- Invalid dates and numeric values.
-
-A missing required CSV column causes an error because the file does not match the expected export structure.
-
-For the complete list of data-handling decisions, see [metrics.md](./metrics.md).
-
-## 9. Assumptions and Business Decisions
-
-The implementation follows these assumptions based on the supplied dataset:
-
-1. **One row represents one line item.** Order counts therefore use distinct `order_id` values to avoid counting multi-line orders more than once.
-2. **Returns use `return_date`.** A product returned during the selected period is included even if its original order was placed earlier.
-3. **Sales use `order_date`.** Sales are grouped by the date the order was placed.
-4. **Revenue uses `line_total`.** This value is already net of discounts.
-5. **Tax and shipping are excluded.** The supplied CSV does not contain separate tax or shipping columns.
-6. **Currency is not specified.** The CSV has no currency column, so monetary values are presented as plain numbers.
-7. **Sales are gross of refunds.** Returns are reported separately rather than deducted from sales.
-8. **Unfulfilled orders count as sales.** Fulfillment status does not exclude an order from the sales calculations.
-9. **Returned quantity is not separately available.** A returned line is treated as one returned line item; the dataset does not provide enough information to establish a separately returned quantity.
-
-These decisions are documented so they can be reviewed and changed if the business requirements or source data change.
-
-## 10. AI Assistance and Development Decisions
-
-**AI tool used:** Claude.ai (free version).
-
-AI assistance was used to help generate and review the TypeScript metric implementation, test cases, and project documentation.
-
-**Prompt excerpt (summary):**
-
-> Generate five accurate Store Metrics functions using the supplied Shopify order-history CSV. Support exact start and end dates, apply the correct date column for each metric, prevent duplicate order counting, handle CSV data-quality issues, and test the results against October 20–26, 2025.
-
-**Important implementation decisions:**
-
-- Kept distinct `order_id` counting to prevent multi-line orders from being counted multiple times.
-- Used `return_date` for returns instead of `order_date`.
-- Kept the supplied dataset's sales and refund calculations separate.
-- Included date-boundary, empty-data, and invalid-value tests.
-- Did not claim that the example API route was tested or deployed.
-
-## 11. Project Status
-
-| Item | Status |
-|---|---|
-| Five metric functions | Implemented |
-| Exact date-range support | Implemented |
-| CSV loading and data handling | Implemented |
-| Automated test script | Implemented |
-| Metric tests | 42 passed, 0 failed |
-| Next.js production build | Successful |
-| API route example | Documented, not independently tested |
-| Deployment | Not yet verified |
-
----
-
-**Store Metrics — Shopify Order History Analytics**
-
-Built with Next.js, TypeScript, and CSV-based order data.
+Claude (Claude.ai) was used to help write and review the metrics implementation, the tests and the documentation, and later the chat streaming, the coverage guard, the interface and this README. Calculations are never left to the language model: it only picks a tool, and the tools compute from the CSV.
