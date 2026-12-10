@@ -1010,6 +1010,27 @@ realTest("lenient mode applies defaultRange and normalizes snake_case presets", 
     await executeTool("salesByDay", { preset: "last_week", limit: null }, { loader, today: FIXED_TODAY, lenient: true }),
   );
   assert.deepEqual(norm.range, WINDOW);
+
+  const sentinels = expectSuccess(
+    await executeTool(
+      "salesByDay",
+      { preset: "lastWeek", start: "null", end: "null", channel: "all channels", category: "none" },
+      { loader, today: FIXED_TODAY, lenient: true },
+    ),
+  );
+  assert.equal((sentinels.data as ReturnType<typeof salesByDay>).reduce((s, d) => s + cents(d.sales), 0), 54350);
+
+  const winterJackets = expectSuccess(
+    await executeTool(
+      "returnsByProduct",
+      { preset: "lastWeek", channel: "null", category: "winter" },
+      { loader, today: FIXED_TODAY, lenient: true },
+    ),
+  );
+  assert.deepEqual(
+    (winterJackets.data as ReturnType<typeof returnsByProduct>).map((p) => p.productTitle),
+    ["Alpine Down Parka", "Northridge Insulated Jacket"],
+  );
 });
 
 // ---------------------------------------------------------------------------

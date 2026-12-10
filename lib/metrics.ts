@@ -636,6 +636,19 @@ function matchesCategoryToken(productCategory: string, productTitle: string, raw
     token === "jakets" ||
     token === "winter jacket" ||
     token === "winter jackets" ||
+    token === "winter coat" ||
+    token === "winter coats" ||
+    token === "winter" ||
+    token === "winterwear" ||
+    token === "winter wear" ||
+    token === "winter apparel" ||
+    token === "winter gear" ||
+    token === "rain jacket" ||
+    token === "rain jackets" ||
+    token === "raincoat" ||
+    token === "raincoats" ||
+    token === "puffer" ||
+    token === "puffers" ||
     token === "outerwear" ||
     token === "coat" ||
     token === "coats"

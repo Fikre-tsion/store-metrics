@@ -544,17 +544,79 @@ function parseArguments(raw: unknown): Record<string, unknown> | null {
 
 const isAbsent = (v: unknown): boolean => v === undefined || v === null;
 
+const SENTINEL_NULLS = new Set([
+  "",
+  "null",
+  "nil",
+  "none",
+  "undefined",
+  "unset",
+  "n/a",
+  "na",
+  "false",
+  "-",
+]);
+
+const WILDCARD_FILTERS = new Set([
+  "all",
+  "all channels",
+  "all sales channels",
+  "all categories",
+  "all product categories",
+  "all products",
+  "all items",
+  "any",
+  "any channel",
+  "any category",
+  "any product",
+  "every",
+  "every channel",
+  "every category",
+  "everything",
+  "overall",
+  "total",
+  "storewide",
+  "entire store",
+  "no filter",
+  "*",
+]);
+
+function stripNullishString(raw: unknown, lenient: boolean): unknown {
+  if (!lenient || typeof raw !== "string") return raw;
+  return SENTINEL_NULLS.has(raw.trim().toLowerCase()) ? null : raw;
+}
+
+function normalizeFilterToken(raw: string, lenient: boolean): string | null {
+  const trimmed = raw.trim();
+  if (!trimmed) return null;
+  if (!lenient) return trimmed;
+  const collapsed = trimmed.toLowerCase().replace(/\s+/g, " ");
+  if (SENTINEL_NULLS.has(collapsed) || WILDCARD_FILTERS.has(collapsed)) {
+    return null;
+  }
+  if (collapsed.startsWith("all ") && collapsed.length > 4) {
+    return trimmed.slice(4).trim() || null;
+  }
+  return trimmed;
+}
+
 function normalizePreset(raw: unknown): unknown {
   if (typeof raw !== "string") return raw;
   const key = raw.trim().toLowerCase().replace(/[\s_-]+/g, "");
   switch (key) {
     case "thisweek":
+    case "currentweek":
       return "thisWeek";
     case "lastweek":
+    case "pastweek":
+    case "previousweek":
       return "lastWeek";
     case "thismonth":
+    case "currentmonth":
       return "thisMonth";
     case "lastmonth":
+    case "pastmonth":
+    case "previousmonth":
       return "lastMonth";
     case "last30days":
     case "past30days":
@@ -580,16 +642,19 @@ function validateFilterField(
   raw: unknown,
   lenient: boolean,
 ): { ok: true; value: string | null } | ToolError {
-  if (isAbsent(raw)) return { ok: true, value: null };
-  if (lenient && Array.isArray(raw)) {
-    const joined = raw.filter((v): v is string => typeof v === "string" && v.trim().length > 0).join(", ");
-    return { ok: true, value: joined || null };
+  const cleanedRaw = stripNullishString(raw, lenient);
+  if (isAbsent(cleanedRaw)) return { ok: true, value: null };
+  if (lenient && Array.isArray(cleanedRaw)) {
+    const parts = cleanedRaw
+      .filter((v): v is string => typeof v === "string")
+      .map((v) => normalizeFilterToken(v, true))
+      .filter((v): v is string => v !== null);
+    return { ok: true, value: parts.length > 0 ? parts.join(", ") : null };
   }
-  if (typeof raw !== "string") {
+  if (typeof cleanedRaw !== "string") {
     return fail(tool, "invalid_arguments", "Filter fields must be strings.");
   }
-  const trimmed = raw.trim();
-  return { ok: true, value: trimmed.length > 0 ? trimmed : null };
+  return { ok: true, value: normalizeFilterToken(cleanedRaw, lenient) };
 }
 
 function validateArguments(
@@ -635,9 +700,13 @@ function validateArguments(
 
   // limit
   let limit = DEFAULT_TOP_PRODUCTS_LIMIT;
+  const rawLimitArg = stripNullishString(args.limit, lenient);
 
-  if (spec.allowsLimit && !isAbsent(args.limit)) {
-    const l = args.limit;
+  if (spec.allowsLimit && !isAbsent(rawLimitArg)) {
+    const l =
+      lenient && typeof rawLimitArg === "string" && /^\d+$/.test(rawLimitArg.trim())
+        ? Number(rawLimitArg.trim())
+        : rawLimitArg;
 
     if (
       typeof l !== "number" ||
@@ -657,24 +726,32 @@ function validateArguments(
 
   // groupBy (returnsByProduct)
   let groupBy: "product" | "reason" | null = null;
-  if (spec.allowsGroupBy && !isAbsent(args.groupBy)) {
-    if (args.groupBy !== "product" && args.groupBy !== "reason") {
+  const rawGroupByArg = stripNullishString(args.groupBy, lenient);
+  if (spec.allowsGroupBy && !isAbsent(rawGroupByArg)) {
+    const normalizedGroupBy =
+      lenient && typeof rawGroupByArg === "string" ? rawGroupByArg.trim().toLowerCase() : rawGroupByArg;
+    if (normalizedGroupBy !== "product" && normalizedGroupBy !== "reason") {
       return fail(tool, "invalid_arguments", "groupBy must be 'product' or 'reason'.");
     }
-    groupBy = args.groupBy;
+    groupBy = normalizedGroupBy;
   }
 
   // view (repeatCustomers)
   let view: "summary" | "trend" | null = null;
-  if (spec.allowsView && !isAbsent(args.view)) {
-    if (args.view !== "summary" && args.view !== "trend") {
+  const rawViewArg = stripNullishString(args.view, lenient);
+  if (spec.allowsView && !isAbsent(rawViewArg)) {
+    const normalizedView =
+      lenient && typeof rawViewArg === "string" ? rawViewArg.trim().toLowerCase() : rawViewArg;
+    if (normalizedView !== "summary" && normalizedView !== "trend") {
       return fail(tool, "invalid_arguments", "view must be 'summary' or 'trend'.");
     }
-    view = args.view;
+    view = normalizedView;
   }
 
-  const rawPreset = lenient ? normalizePreset(args.preset) : args.preset;
-  const { start, end } = args;
+  const rawPresetBase = stripNullishString(args.preset, lenient);
+  const rawPreset = lenient ? normalizePreset(rawPresetBase) : rawPresetBase;
+  const start = stripNullishString(args.start, lenient);
+  const end = stripNullishString(args.end, lenient);
   const hasPreset = !isAbsent(rawPreset);
   const hasStart = !isAbsent(start);
   const hasEnd = !isAbsent(end);

@@ -301,8 +301,8 @@ Relative periods (this week, last week, this month, last month, last 30 days, al
 - Labor Day 2025 was 2025-09-01 ("since labor day" => start: "2025-09-01", end: "${dataset.asOf}").
 
 FILTERS & TOOL SELECTION
-- Pass channel when a sales channel is mentioned ("Online Store", "Point of Sale", "Shop app", "Instagram").
-- Pass category when a product category or product type is mentioned (e.g. "Jackets", "Sweaters", "Beanies, Scarves", "Hoodies", "Boots"), fixing obvious typos (e.g. "jakets" => "Jackets").
+- Only pass channel when the user explicitly filters by a sales channel ("Online Store", "Point of Sale", "Shop app", "Instagram"); omit it or pass null otherwise (never pass "all" or "null" strings).
+- Only pass category when the user explicitly filters by a product category or product type (e.g. "Jackets", "Sweaters", "Beanies, Scarves", "Hoodies", "Boots"), fixing obvious typos (e.g. "jakets" => "Jackets"). For jacket or winter jacket questions, pass category: "Jackets" (or "Outerwear"). Otherwise omit it or pass null.
 - Tool mapping:
   * salesByDay: sales or revenue over time (supports channel/category filter)
   * salesByChannel: POS vs. online split or channel comparison
@@ -327,7 +327,7 @@ IMPORTANT RULES
 11. Returns use return_date.
 12. Do not mix order dates and return dates.
 13. The CSV is line-item grain. One order can occupy multiple rows. Distinct order counts must come from the tool logic.
-14. Keep answers concise and merchant-friendly, in plain text. Do not use Markdown tables or headings: the app draws charts for the data separately.
+14. Keep answers concise and merchant-friendly, in plain text only (no Markdown **bold**, tables, or headings): the app draws charts for the data separately.
 15. State the date range used for the result, and that the data runs through ${dataset.asOf}.
 
 AVAILABLE TOOLS
@@ -364,6 +364,13 @@ function stripStrict(tools: unknown): unknown {
       };
 
       delete functionCopy.strict;
+
+      if (isRecord(functionCopy.parameters)) {
+        functionCopy.parameters = {
+          ...functionCopy.parameters,
+          required: [],
+        };
+      }
 
       copy.function = functionCopy;
     }

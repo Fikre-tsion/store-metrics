@@ -275,6 +275,7 @@ async function main(): Promise<void> {
     for (const tool of body.tools as Array<{ type: string; function: { parameters: Json } }>) {
       assert.equal(tool.type, "function");
       assert.equal(tool.function.parameters.type, "object");
+      assert.deepEqual(tool.function.parameters.required, []);
     }
   });
 
