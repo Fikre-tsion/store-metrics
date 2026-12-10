@@ -21,12 +21,16 @@ import {
   isValidIsoDate,
   loadOrderLines,
   ordersByDay,
+  repeatCustomers,
   resolveRange,
   returnsByProduct,
+  returnsByReason,
+  salesByChannel,
   salesByDay,
   topProductsByRevenue,
 } from "./metrics";
-import type { DateRange, ParseResult, RangePreset } from "./metrics";
+import type { DateRange, MetricFilter, ParseResult, RangePreset } from "./metrics";
+import { DEFAULT_COVERAGE_START, DEFAULT_DATASET_AS_OF } from "./dataset";
 
 // ---------------------------------------------------------------------------
 // Names
@@ -35,7 +39,9 @@ import type { DateRange, ParseResult, RangePreset } from "./metrics";
 export const TOOL_NAMES = [
   "averageOrderValue",
   "ordersByDay",
+  "repeatCustomers",
   "returnsByProduct",
+  "salesByChannel",
   "salesByDay",
   "topProductsByRevenue",
 ] as const;
@@ -45,11 +51,22 @@ export type ToolName = (typeof TOOL_NAMES)[number];
 /** Individual names, for callers that import them one by one. */
 export const AVERAGE_ORDER_VALUE_TOOL = "averageOrderValue" as const;
 export const ORDERS_BY_DAY_TOOL = "ordersByDay" as const;
+export const REPEAT_CUSTOMERS_TOOL = "repeatCustomers" as const;
 export const RETURNS_BY_PRODUCT_TOOL = "returnsByProduct" as const;
+export const SALES_BY_CHANNEL_TOOL = "salesByChannel" as const;
 export const SALES_BY_DAY_TOOL = "salesByDay" as const;
 export const TOP_PRODUCTS_BY_REVENUE_TOOL = "topProductsByRevenue" as const;
 
-export const RANGE_PRESETS = ["thisWeek", "lastWeek", "thisMonth", "lastMonth"] as const satisfies readonly RangePreset[];
+export type ToolRangePreset = RangePreset | "allTime";
+
+export const RANGE_PRESETS = [
+  "thisWeek",
+  "lastWeek",
+  "thisMonth",
+  "lastMonth",
+  "last30Days",
+  "allTime",
+] as const satisfies readonly ToolRangePreset[];
 
 export const DEFAULT_TOP_PRODUCTS_LIMIT = 10;
 export const MAX_TOP_PRODUCTS_LIMIT = 100;
@@ -86,7 +103,9 @@ export interface ToolError {
 export interface ToolDataByName {
   averageOrderValue: ReturnType<typeof averageOrderValue>;
   ordersByDay: ReturnType<typeof ordersByDay>;
-  returnsByProduct: ReturnType<typeof returnsByProduct>;
+  repeatCustomers: ReturnType<typeof repeatCustomers>;
+  returnsByProduct: ReturnType<typeof returnsByProduct> | ReturnType<typeof returnsByReason>;
+  salesByChannel: ReturnType<typeof salesByChannel>;
   salesByDay: ReturnType<typeof salesByDay>;
   topProductsByRevenue: ReturnType<typeof topProductsByRevenue>;
 }
@@ -95,7 +114,7 @@ export interface ToolMeta {
   /** Which CSV date column the filter used. */
   dateBasis: "order_date" | "return_date";
   rangeSource: "preset" | "explicit";
-  preset: RangePreset | null;
+  preset: ToolRangePreset | null;
   /** Rows the CSV parser dropped. Non-zero means the numbers exclude some rows. */
   skippedRowCount: number;
   /** Parser repairs and skips combined. */
@@ -144,7 +163,8 @@ const RANGE_PROPERTIES: Record<string, JsonSchemaProperty> = {
     enum: [...RANGE_PRESETS, null],
     description:
       "Named period. thisWeek = Monday through today. lastWeek = previous Monday through previous Sunday. " +
-      "thisMonth = 1st of this month through today. lastMonth = the full previous calendar month. " +
+      "thisMonth = 1st of this month through today. lastMonth = full previous calendar month. " +
+      "last30Days = past 30 days through today. allTime = full dataset coverage (use for vague or omitted dates like 'lately', 'recently', 'this season', 'since summer'). " +
       "Use null when giving start and end. Never combine with start or end.",
   },
   start: {
@@ -155,6 +175,16 @@ const RANGE_PROPERTIES: Record<string, JsonSchemaProperty> = {
     type: ["string", "null"],
     description: "Last day, inclusive, as a real calendar date YYYY-MM-DD. Use null when using preset. Requires start.",
   },
+  channel: {
+    type: ["string", "null"],
+    description:
+      "Optional sales channel filter (e.g. 'Online Store', 'Point of Sale', 'Shop app', 'Instagram', or comma-separated list). Use null for all channels.",
+  },
+  category: {
+    type: ["string", "null"],
+    description:
+      "Optional product category or product type filter (e.g. 'Jackets', 'Outerwear', 'Sweaters', 'Beanies, Scarves', 'Hoodies', 'Boots'). Use null for all products.",
+  },
 };
 
 const LIMIT_PROPERTY: JsonSchemaProperty = {
@@ -162,10 +192,29 @@ const LIMIT_PROPERTY: JsonSchemaProperty = {
   description: `Number of products to return, a whole number from 1 to ${MAX_TOP_PRODUCTS_LIMIT}. Use null for the default of ${DEFAULT_TOP_PRODUCTS_LIMIT}.`,
 };
 
-function defineTool(name: ToolName, description: string, withLimit: boolean): OpenRouterTool {
-  const properties: Record<string, JsonSchemaProperty> = withLimit
-    ? { ...RANGE_PROPERTIES, limit: LIMIT_PROPERTY }
-    : { ...RANGE_PROPERTIES };
+const RETURN_GROUP_BY_PROPERTY: JsonSchemaProperty = {
+  type: ["string", "null"],
+  enum: ["product", "reason", null],
+  description:
+    "How to group returns: 'product' (default, or null) for returned products, or 'reason' for top return reasons.",
+};
+
+const REPEAT_VIEW_PROPERTY: JsonSchemaProperty = {
+  type: ["string", "null"],
+  enum: ["summary", "trend", null],
+  description:
+    "Chart view: 'trend' for monthly repeat-order growth over time (e.g. 'growing since summer'), or 'summary' (or null) for repeat vs. new order share.",
+};
+
+function defineTool(
+  name: ToolName,
+  description: string,
+  extraProperties: Record<string, JsonSchemaProperty> = {},
+): OpenRouterTool {
+  const properties: Record<string, JsonSchemaProperty> = {
+    ...RANGE_PROPERTIES,
+    ...extraProperties,
+  };
 
   return {
     type: "function",
@@ -197,14 +246,23 @@ function deepFreeze<T>(value: T): T {
 // Registry
 // ---------------------------------------------------------------------------
 
+interface ToolOptionsInput {
+  limit: number;
+  filter: MetricFilter;
+  groupBy: "product" | "reason" | null;
+  view: "summary" | "trend" | null;
+}
+
 interface ToolSpec<N extends ToolName> {
   name: N;
   definition: OpenRouterTool;
   /** The CSV date column the metric filters on (for the response meta). */
   dateBasis: ToolMeta["dateBasis"];
   allowsLimit: boolean;
-  /** Delegates to lib/metrics.ts. `limit` is already validated; tools without a limit ignore it. */
-  run: (lines: ParseResult["lines"], range: DateRange, limit: number) => ToolDataByName[N];
+  allowsGroupBy?: boolean;
+  allowsView?: boolean;
+  /** Delegates to lib/metrics.ts. Arguments are already validated. */
+  run: (lines: ParseResult["lines"], range: DateRange, opts: ToolOptionsInput) => ToolDataByName[N];
 }
 
 type Registry = { readonly [N in ToolName]: ToolSpec<N> };
@@ -218,9 +276,8 @@ const specs: Registry = {
       "averageOrderValue",
       "Average order value for orders placed in a date range (filtered by order date). Returns total sales, " +
         "distinct order count and the average, or null when there are no orders. Sales are before refunds.",
-      false,
     ),
-    run: (lines, range) => averageOrderValue(lines, range),
+    run: (lines, range, opts) => averageOrderValue(lines, range, opts.filter),
   },
 
   ordersByDay: {
@@ -231,22 +288,57 @@ const specs: Registry = {
       "ordersByDay",
       "Number of distinct orders placed on each day in a date range (filtered by order date). " +
         "Every day in the range is returned, with 0 for days without orders.",
-      false,
     ),
-    run: (lines, range) => ordersByDay(lines, range),
+    run: (lines, range, opts) => ordersByDay(lines, range, opts.filter),
+  },
+
+  repeatCustomers: {
+    name: "repeatCustomers",
+    dateBasis: "order_date",
+    allowsLimit: false,
+    allowsView: true,
+    definition: defineTool(
+      "repeatCustomers",
+      "Repeat vs. new customer orders, repeat customer count, multi-order customer count, repeat order share %, " +
+        "and monthly repeat customer trend (filtered by order date).",
+      { view: REPEAT_VIEW_PROPERTY },
+    ),
+    run: (lines, range, opts) => {
+      const result = repeatCustomers(lines, range, opts.filter);
+      if (opts.view) {
+        return { ...result, view: opts.view } as ReturnType<typeof repeatCustomers> & { view?: "summary" | "trend" };
+      }
+      return result;
+    },
   },
 
   returnsByProduct: {
     name: "returnsByProduct",
     dateBasis: "return_date",
     allowsLimit: false,
+    allowsGroupBy: true,
     definition: defineTool(
       "returnsByProduct",
-      "Returned products and refund amounts for returns that happened in a date range. " +
+      "Returned products and refund amounts for returns that happened in a date range, or top return reasons when groupBy='reason'. " +
         "Filtered by RETURN date, not order date, so an old order returned in the range is included.",
-      false,
+      { groupBy: RETURN_GROUP_BY_PROPERTY },
     ),
-    run: (lines, range) => returnsByProduct(lines, range),
+    run: (lines, range, opts) =>
+      opts.groupBy === "reason"
+        ? returnsByReason(lines, range, opts.filter)
+        : returnsByProduct(lines, range, opts.filter),
+  },
+
+  salesByChannel: {
+    name: "salesByChannel",
+    dateBasis: "order_date",
+    allowsLimit: false,
+    definition: defineTool(
+      "salesByChannel",
+      "Sales revenue, distinct order count, and percentage split broken down by sales channel " +
+        "(e.g. Online Store vs Point of Sale, filtered by order date, before refunds).",
+    ),
+    run: (lines, range, opts) => salesByChannel(lines, range, opts.filter),
   },
 
   salesByDay: {
@@ -257,9 +349,8 @@ const specs: Registry = {
       "salesByDay",
       "Sales per day for orders placed in a date range (filtered by order date, before refunds). " +
         "Every day in the range is returned, with 0 for days without orders.",
-      false,
     ),
-    run: (lines, range) => salesByDay(lines, range),
+    run: (lines, range, opts) => salesByDay(lines, range, opts.filter),
   },
 
   topProductsByRevenue: {
@@ -269,9 +360,9 @@ const specs: Registry = {
     definition: defineTool(
       "topProductsByRevenue",
       "Products ranked by revenue for orders placed in a date range (filtered by order date, before refunds).",
-      true,
+      { limit: LIMIT_PROPERTY },
     ),
-    run: (lines, range, limit) => topProductsByRevenue(lines, range, limit),
+    run: (lines, range, opts) => topProductsByRevenue(lines, range, opts.limit, opts.filter),
   },
 };
 
@@ -348,17 +439,12 @@ const UNSUPPORTED: ReadonlyArray<{ id: string; label: string; pattern: RegExp }>
   {
     id: "roas",
     label: "ROAS (return on ad spend)",
-    pattern: /\broas\b|return on ad(?:vertising)? spend|ad spend/i,
+    pattern: /\broas\b|return on ad(?:vertising)? spend|ad spend|\b(?:meta|facebook|google|tiktok) ads\b/i,
   },
   {
     id: "customer_lifetime_value",
     label: "customer lifetime value",
     pattern: /customer lifetime value|\bclv\b|\bltv\b|lifetime value/i,
-  },
-  {
-    id: "repeat_customer_rate",
-    label: "repeat customer rate",
-    pattern: /repeat (?:customer|purchase|buyer)s?(?: rate)?|returning customer rate|customer retention/i,
   },
   {
     id: "customer_acquisition_cost",
@@ -373,7 +459,7 @@ const UNSUPPORTED: ReadonlyArray<{ id: string; label: string; pattern: RegExp }>
   {
     id: "inventory_levels",
     label: "inventory levels",
-    pattern: /inventory|stock levels?|units in stock|\bin stock\b|stock on hand/i,
+    pattern: /inventory|stock levels?|units in stock|\bin stock\b|stock on hand|left in stock/i,
   },
   {
     id: "marketing_attribution",
@@ -384,7 +470,7 @@ const UNSUPPORTED: ReadonlyArray<{ id: string; label: string; pattern: RegExp }>
 
 /**
  * Returns the first unsupported metric mentioned in `text`, or null.
- * The data has no ad spend, customer, cost, inventory or attribution fields,
+ * The data has no ad spend, cost, inventory or attribution fields,
  * so these must be refused rather than estimated.
  */
 export function findUnsupportedMetric(text: string): UnsupportedMetric | null {
@@ -397,7 +483,7 @@ export function findUnsupportedMetric(text: string): UnsupportedMetric | null {
         label: u.label,
         message:
           `${u.label} is not available: the store order data has no fields to calculate it. ` +
-          "Supported metrics are average order value, orders by day, returns by product, sales by day and top products by revenue.",
+          "Supported metrics are average order value, orders by day, repeat customers, returns by product, sales by channel, sales by day and top products by revenue.",
       };
     }
   }
@@ -414,8 +500,11 @@ type Validated =
       ok: true;
       range: DateRange;
       rangeSource: ToolMeta["rangeSource"];
-      preset: RangePreset | null;
+      preset: ToolRangePreset | null;
       limit: number;
+      filter: MetricFilter;
+      groupBy: "product" | "reason" | null;
+      view: "summary" | "trend" | null;
     }
   | ToolError;
 
@@ -455,15 +544,65 @@ function parseArguments(raw: unknown): Record<string, unknown> | null {
 
 const isAbsent = (v: unknown): boolean => v === undefined || v === null;
 
+function normalizePreset(raw: unknown): unknown {
+  if (typeof raw !== "string") return raw;
+  const key = raw.trim().toLowerCase().replace(/[\s_-]+/g, "");
+  switch (key) {
+    case "thisweek":
+      return "thisWeek";
+    case "lastweek":
+      return "lastWeek";
+    case "thismonth":
+      return "thisMonth";
+    case "lastmonth":
+      return "lastMonth";
+    case "last30days":
+    case "past30days":
+    case "30days":
+    case "30d":
+      return "last30Days";
+    case "alltime":
+    case "all":
+    case "default":
+    case "full":
+    case "fullcoverage":
+    case "season":
+    case "thisseason":
+    case "overall":
+      return "allTime";
+    default:
+      return raw;
+  }
+}
+
+function validateFilterField(
+  tool: ToolName,
+  raw: unknown,
+  lenient: boolean,
+): { ok: true; value: string | null } | ToolError {
+  if (isAbsent(raw)) return { ok: true, value: null };
+  if (lenient && Array.isArray(raw)) {
+    const joined = raw.filter((v): v is string => typeof v === "string" && v.trim().length > 0).join(", ");
+    return { ok: true, value: joined || null };
+  }
+  if (typeof raw !== "string") {
+    return fail(tool, "invalid_arguments", "Filter fields must be strings.");
+  }
+  const trimmed = raw.trim();
+  return { ok: true, value: trimmed.length > 0 ? trimmed : null };
+}
+
 function validateArguments(
   spec: ToolSpec<ToolName>,
   raw: unknown,
-  today: string | undefined,
+  options: ExecuteToolOptions,
 ): Validated {
   const tool = spec.name;
-  const args = parseArguments(raw);
+  const today = options.today;
+  const lenient = options.lenient === true;
+  const parsedArgs = parseArguments(raw);
 
-  if (args === null) {
+  if (parsedArgs === null) {
     return fail(tool, "invalid_arguments", "Arguments must be a JSON object.");
   }
 
@@ -471,11 +610,28 @@ function validateArguments(
     Object.keys(spec.definition.function.parameters.properties),
   );
 
+  const args: Record<string, unknown> = { ...parsedArgs };
+
   for (const key of Object.keys(args)) {
     if (!allowed.has(key)) {
-      return fail(tool, "invalid_arguments", "Arguments contain a field this tool does not accept.");
+      if (lenient) {
+        delete args[key];
+      } else {
+        return fail(tool, "invalid_arguments", "Arguments contain a field this tool does not accept.");
+      }
     }
   }
+
+  // channel and category filters
+  const channelChecked = validateFilterField(tool, args.channel, lenient);
+  if (!channelChecked.ok) return channelChecked;
+  const categoryChecked = validateFilterField(tool, args.category, lenient);
+  if (!categoryChecked.ok) return categoryChecked;
+
+  const filter: MetricFilter = {
+    channel: channelChecked.value,
+    category: categoryChecked.value,
+  };
 
   // limit
   let limit = DEFAULT_TOP_PRODUCTS_LIMIT;
@@ -499,24 +655,47 @@ function validateArguments(
     limit = l;
   }
 
-  const { preset, start, end } = args;
-  const hasPreset = !isAbsent(preset);
+  // groupBy (returnsByProduct)
+  let groupBy: "product" | "reason" | null = null;
+  if (spec.allowsGroupBy && !isAbsent(args.groupBy)) {
+    if (args.groupBy !== "product" && args.groupBy !== "reason") {
+      return fail(tool, "invalid_arguments", "groupBy must be 'product' or 'reason'.");
+    }
+    groupBy = args.groupBy;
+  }
+
+  // view (repeatCustomers)
+  let view: "summary" | "trend" | null = null;
+  if (spec.allowsView && !isAbsent(args.view)) {
+    if (args.view !== "summary" && args.view !== "trend") {
+      return fail(tool, "invalid_arguments", "view must be 'summary' or 'trend'.");
+    }
+    view = args.view;
+  }
+
+  const rawPreset = lenient ? normalizePreset(args.preset) : args.preset;
+  const { start, end } = args;
+  const hasPreset = !isAbsent(rawPreset);
   const hasStart = !isAbsent(start);
   const hasEnd = !isAbsent(end);
 
   if (hasPreset && (hasStart || hasEnd)) {
-    return fail(
-      tool,
-      "conflicting_range_inputs",
-      "Use either a preset or start and end dates, not both.",
-    );
+    if (lenient && hasStart && hasEnd) {
+      // Fall through to explicit range when model sent both in lenient mode.
+    } else {
+      return fail(
+        tool,
+        "conflicting_range_inputs",
+        "Use either a preset or start and end dates, not both.",
+      );
+    }
   }
 
-  // preset path
-  if (hasPreset) {
+  // preset path (when not overridden by explicit dates in lenient mode)
+  if (hasPreset && !(lenient && hasStart && hasEnd)) {
     if (
-      typeof preset !== "string" ||
-      !(RANGE_PRESETS as readonly string[]).includes(preset)
+      typeof rawPreset !== "string" ||
+      !(RANGE_PRESETS as readonly string[]).includes(rawPreset)
     ) {
       return fail(
         tool,
@@ -526,15 +705,25 @@ function validateArguments(
     }
 
     try {
-      const range = resolveRange(preset as RangePreset, today);
+      let range: DateRange;
+      if (rawPreset === "allTime") {
+        const endDate = today ?? options.defaultRange?.end ?? DEFAULT_DATASET_AS_OF;
+        const startDate = options.defaultRange?.start ?? DEFAULT_COVERAGE_START;
+        range = { start: startDate <= endDate ? startDate : endDate, end: endDate };
+      } else {
+        range = resolveRange(rawPreset as RangePreset, today);
+      }
       assertRange(range);
 
       return {
         ok: true,
         range,
         rangeSource: "preset",
-        preset: preset as RangePreset,
+        preset: rawPreset as ToolRangePreset,
         limit,
+        filter,
+        groupBy,
+        view,
       };
     } catch {
       return fail(
@@ -545,8 +734,25 @@ function validateArguments(
     }
   }
 
-  // explicit date path
+  // explicit date path or defaultRange fallback
   if (!hasStart && !hasEnd) {
+    if (options.defaultRange) {
+      try {
+        assertRange(options.defaultRange);
+        return {
+          ok: true,
+          range: options.defaultRange,
+          rangeSource: "preset",
+          preset: "allTime",
+          limit,
+          filter,
+          groupBy,
+          view,
+        };
+      } catch {
+        // fall through to missing_range
+      }
+    }
     return fail(tool, "missing_range", "Provide a preset, or both start and end dates.");
   }
 
@@ -590,6 +796,9 @@ function validateArguments(
     rangeSource: "explicit",
     preset: null,
     limit,
+    filter,
+    groupBy,
+    view,
   };
 }
 
@@ -602,6 +811,10 @@ export interface ExecuteToolOptions {
   loader?: RequestLoader;
   /** "YYYY-MM-DD" used to resolve presets. Defaults to the runtime's current date. */
   today?: string;
+  /** Fallback team default range when dates are omitted in live chat. */
+  defaultRange?: DateRange;
+  /** Accept tolerant LLM formatting (preset casing/snake_case, extra null fields). */
+  lenient?: boolean;
   /** Server-side hook for logging the real cause of data_unavailable / internal_error. */
   onInternalError?: (error: unknown) => void;
 }
@@ -628,7 +841,7 @@ export async function executeTool(
   let checked: Validated;
 
   try {
-    checked = validateArguments(spec, args, options.today);
+    checked = validateArguments(spec, args, options);
   } catch {
     // e.g. an object whose property getters throw
     return fail(spec.name, "invalid_arguments", "Arguments could not be read.");
@@ -659,7 +872,12 @@ export async function executeTool(
   }
 
   try {
-    const data = spec.run(parsed.lines, checked.range, checked.limit);
+    const data = spec.run(parsed.lines, checked.range, {
+      limit: checked.limit,
+      filter: checked.filter,
+      groupBy: checked.groupBy,
+      view: checked.view,
+    });
 
     return {
       ok: true,

@@ -55,15 +55,24 @@ export interface DateRange {
   end: string;
 }
 
-export type RangePreset = "thisWeek" | "lastWeek" | "thisMonth" | "lastMonth";
+export type RangePreset = "thisWeek" | "lastWeek" | "thisMonth" | "lastMonth" | "last30Days";
+
+export interface MetricFilter {
+  channel?: string | readonly string[] | null;
+  category?: string | readonly string[] | null;
+}
 
 export interface OrderLine {
   orderId: string;
   lineItemId: string;
   /** YYYY-MM-DD, from order_date. */
   orderDate: string;
+  customerId: string | null;
+  isRepeatCustomer: boolean;
   productId: string;
   productTitle: string;
+  productCategory: string;
+  salesChannel: string;
   quantity: number;
   /** line_total in cents (already net of discount_amount in this CSV). */
   lineTotalCents: number;
@@ -72,6 +81,7 @@ export interface OrderLine {
    * returned === "true" AND return_date is a real date. Null otherwise.
    */
   returnDate: string | null;
+  returnReason: string | null;
   /** refund_amount in cents for returned lines; 0 if missing or not returned. */
   refundCents: number;
 }
@@ -151,6 +161,46 @@ export interface ProductRevenue {
   unitsSold: number;
   /** Distinct orders containing this product in the range. */
   orderCount: number;
+}
+
+export interface ReasonReturns {
+  reason: string;
+  returnedLineItems: number;
+  unitsOnReturnedLines: number;
+  refundAmount: number;
+}
+
+export interface ChannelSales {
+  channel: string;
+  sales: number;
+  orders: number;
+  sharePct: number;
+}
+
+export interface RepeatCustomerPeriod {
+  /** Calendar month YYYY-MM. */
+  period: string;
+  repeatOrders: number;
+  newOrders: number;
+  totalOrders: number;
+  repeatOrderSharePct: number;
+  repeatCustomers: number;
+  repeatSales: number;
+}
+
+export interface RepeatCustomersResult {
+  start: string;
+  end: string;
+  totalOrders: number;
+  repeatOrders: number;
+  newOrders: number;
+  repeatOrderSharePct: number;
+  distinctCustomers: number;
+  repeatCustomerCount: number;
+  multiOrderCustomersInRange: number;
+  repeatSales: number;
+  totalSales: number;
+  byMonth: RepeatCustomerPeriod[];
 }
 
 // ---------------------------------------------------------------------------
@@ -278,6 +328,8 @@ export function resolveRange(preset: RangePreset, today: string = todayInTimeZon
       const end = addDays(firstOfMonth(today), -1);
       return { start: firstOfMonth(end), end };
     }
+    case "last30Days":
+      return { start: addDays(today, -29), end: today };
     default:
       throw new RangeError(`Unknown range preset "${String(preset)}".`);
   }
@@ -378,6 +430,10 @@ export function parseOrderLines(csvText: string): ParseResult {
     const rec = records[r] ?? [];
     const recordNo = r + 1;
     const get = (name: string): string => (rec[idx.get(name) as number] ?? "").trim();
+    const getOpt = (name: string): string => {
+      const colIndex = idx.get(name);
+      return colIndex === undefined ? "" : (rec[colIndex] ?? "").trim();
+    };
     const skip = (lineItemId: string | null, code: IssueCode, message: string) => {
       skipped++;
       add(recordNo, lineItemId, code, `${message} Row skipped.`);
@@ -474,11 +530,16 @@ export function parseOrderLines(csvText: string): ParseResult {
       orderId,
       lineItemId,
       orderDate,
+      customerId: getOpt("customer_id") || null,
+      isRepeatCustomer: getOpt("is_repeat_customer").toLowerCase() === "true",
       productId,
       productTitle: get("product_title") || productId,
+      productCategory: getOpt("product_category"),
+      salesChannel: getOpt("sales_channel"),
       quantity,
       lineTotalCents,
       returnDate,
+      returnReason: returnDate !== null ? getOpt("return_reason") || null : null,
       refundCents,
     });
   }
@@ -523,20 +584,161 @@ export async function loadOrderLines(csvPath: string = DEFAULT_CSV_PATH): Promis
 
 const toMoney = (cents: number): number => cents / 100;
 
+function splitFilterTokens(value: string | readonly string[] | null | undefined): string[] {
+  if (!value) return [];
+  const rawList = Array.isArray(value) ? value : [value];
+  const tokens: string[] = [];
+  for (const item of rawList) {
+    if (typeof item !== "string") continue;
+    const normalized = item.replace(/\s+(?:and|&|vs\.?)\s+/gi, ",");
+    for (const part of normalized.split(",")) {
+      const cleaned = part.trim().toLowerCase().replace(/\s+/g, " ");
+      if (cleaned) tokens.push(cleaned);
+    }
+  }
+  return tokens;
+}
+
+function canonicalChannel(raw: string): string {
+  const s = raw.trim().toLowerCase().replace(/\s+/g, " ");
+  if (s === "pos" || s === "point of sale" || s === "point-of-sale" || s === "in store" || s === "in-store" || s === "retail") {
+    return "point of sale";
+  }
+  if (s === "online" || s === "online store" || s === "onlinestore" || s === "web" || s === "website" || s === "ecommerce" || s === "e-commerce") {
+    return "online store";
+  }
+  if (s === "shop" || s === "shop app" || s === "shopapp") {
+    return "shop app";
+  }
+  if (s === "ig" || s === "instagram") {
+    return "instagram";
+  }
+  return s;
+}
+
+function singularStem(token: string): string {
+  if (token.endsWith("ies") && token.length > 4) return `${token.slice(0, -3)}y`;
+  if (token.endsWith("ves") && token.length > 4) return `${token.slice(0, -3)}f`;
+  if (token.endsWith("s") && token.length > 3 && !token.endsWith("ss")) return token.slice(0, -1);
+  return token;
+}
+
+function matchesCategoryToken(productCategory: string, productTitle: string, rawToken: string): boolean {
+  const token = rawToken.trim().toLowerCase().replace(/\s+/g, " ");
+  if (!token) return true;
+  const cat = productCategory.trim().toLowerCase();
+  const title = productTitle.trim().toLowerCase();
+
+  if (
+    token === "jacket" ||
+    token === "jackets" ||
+    token === "jaket" ||
+    token === "jakets" ||
+    token === "winter jacket" ||
+    token === "winter jackets" ||
+    token === "outerwear" ||
+    token === "coat" ||
+    token === "coats"
+  ) {
+    return cat === "outerwear" || /\b(jacket|parka|shell|coat)\b/.test(title);
+  }
+
+  if (token === "parka" || token === "parkas") return /\bparkas?\b/.test(title);
+  if (token === "shell" || token === "shells" || token === "rain shell") return /\bshells?\b/.test(title);
+
+  if (
+    token === "sweater" ||
+    token === "sweaters" ||
+    token === "sweter" ||
+    token === "sweters" ||
+    token === "knitwear" ||
+    token === "cardigan" ||
+    token === "cardigans"
+  ) {
+    return cat === "knitwear" || /\b(sweater|cardigan|knit)\b/.test(title);
+  }
+
+  if (token === "top" || token === "tops") return cat === "tops";
+  if (token === "tee" || token === "tees" || token === "t-shirt" || token === "t-shirts" || token === "tshirt" || token === "tshirts") {
+    return /\b(tee|t-?shirt)\b/.test(title);
+  }
+  if (token === "shirt" || token === "shirts") return cat === "tops" || /\bshirt\b/.test(title);
+  if (token === "bottom" || token === "bottoms" || token === "pant" || token === "pants") return cat === "bottoms";
+  if (token === "jean" || token === "jeans" || token === "denim") return /\bjeans?\b/.test(title);
+  if (token === "chino" || token === "chinos") return /\bchinos?\b/.test(title);
+  if (token === "accessory" || token === "accessories") return cat === "accessories";
+  if (token === "beanie" || token === "beanies") return /\bbeanies?\b/.test(title);
+  if (token === "scarf" || token === "scarves") return /\bscar(?:f|ves)\b/.test(title);
+  if (token === "glove" || token === "gloves") return /\bgloves?\b/.test(title);
+
+  const stem = singularStem(token);
+  return (
+    cat === token ||
+    cat === stem ||
+    cat.includes(token) ||
+    cat.includes(stem) ||
+    title.includes(token) ||
+    title.includes(stem)
+  );
+}
+
+export function filterOrderLines(lines: OrderLine[], filter?: MetricFilter): OrderLine[] {
+  if (!filter) return lines;
+  const channelTokens = splitFilterTokens(filter.channel).map(canonicalChannel);
+  const categoryTokens = splitFilterTokens(filter.category);
+  if (channelTokens.length === 0 && categoryTokens.length === 0) return lines;
+
+  return lines.filter((line) => {
+    if (channelTokens.length > 0) {
+      const lineChannel = canonicalChannel(line.salesChannel);
+      if (!lineChannel || !channelTokens.includes(lineChannel)) return false;
+    }
+    if (categoryTokens.length > 0) {
+      const matched = categoryTokens.some((token) =>
+        matchesCategoryToken(line.productCategory, line.productTitle, token),
+      );
+      if (!matched) return false;
+    }
+    return true;
+  });
+}
+
+function listMonths(range: DateRange): string[] {
+  const startMonth = range.start.slice(0, 7);
+  const endMonth = range.end.slice(0, 7);
+  const months: string[] = [];
+  let [y, m] = startMonth.split("-").map(Number);
+  const [ey, em] = endMonth.split("-").map(Number);
+  while (y < ey || (y === ey && m <= em)) {
+    months.push(`${String(y).padStart(4, "0")}-${String(m).padStart(2, "0")}`);
+    m += 1;
+    if (m > 12) {
+      m = 1;
+      y += 1;
+    }
+  }
+  return months;
+}
+
 /**
  * 1. returnsByProduct
  * Returned line items whose return_date falls in [start, end]. order_date is
  * NOT used for filtering. Empty result => [].
  * Sorted by returnedLineItems desc, refundAmount desc, productId asc.
  */
-export function returnsByProduct(lines: OrderLine[], range: DateRange): ProductReturns[] {
+export function returnsByProduct(
+  lines: OrderLine[],
+  range: DateRange,
+  filter?: MetricFilter,
+): ProductReturns[] {
   assertRange(range);
+  const scoped = filterOrderLines(lines, filter);
   const byProduct = new Map<
     string,
     { title: string; items: number; units: number; refundCents: number }
   >();
 
-  for (const l of lines) {
+  for (const l of scoped) {
     if (l.returnDate === null || !inRange(l.returnDate, range)) continue;
     const agg = byProduct.get(l.productId) ?? {
       title: l.productTitle,
@@ -567,14 +769,57 @@ export function returnsByProduct(lines: OrderLine[], range: DateRange): ProductR
 }
 
 /**
+ * 1b. returnsByReason
+ * Returned line items grouped by return_reason within return_date [start, end].
+ */
+export function returnsByReason(
+  lines: OrderLine[],
+  range: DateRange,
+  filter?: MetricFilter,
+): ReasonReturns[] {
+  assertRange(range);
+  const scoped = filterOrderLines(lines, filter);
+  const byReason = new Map<string, { items: number; units: number; refundCents: number }>();
+
+  for (const l of scoped) {
+    if (l.returnDate === null || !inRange(l.returnDate, range)) continue;
+    const reason = l.returnReason ?? "Unspecified";
+    const agg = byReason.get(reason) ?? { items: 0, units: 0, refundCents: 0 };
+    agg.items += 1;
+    agg.units += l.quantity;
+    agg.refundCents += l.refundCents;
+    byReason.set(reason, agg);
+  }
+
+  return [...byReason.entries()]
+    .map(([reason, a]) => ({
+      reason,
+      returnedLineItems: a.items,
+      unitsOnReturnedLines: a.units,
+      refundAmount: toMoney(a.refundCents),
+    }))
+    .sort(
+      (a, b) =>
+        b.returnedLineItems - a.returnedLineItems ||
+        b.refundAmount - a.refundAmount ||
+        (a.reason < b.reason ? -1 : a.reason > b.reason ? 1 : 0),
+    );
+}
+
+/**
  * 2. salesByDay
  * Sum of line_total by order_date. One entry for EVERY day in the range
  * (days with no orders show 0), so charts have no gaps.
  * Refunds are NOT subtracted; they are reported by returnsByProduct on return_date.
  */
-export function salesByDay(lines: OrderLine[], range: DateRange): DailySales[] {
+export function salesByDay(
+  lines: OrderLine[],
+  range: DateRange,
+  filter?: MetricFilter,
+): DailySales[] {
   const totals = new Map<string, number>(listDays(range).map((d) => [d, 0]));
-  for (const l of lines) {
+  const scoped = filterOrderLines(lines, filter);
+  for (const l of scoped) {
     if (!inRange(l.orderDate, range)) continue;
     totals.set(l.orderDate, (totals.get(l.orderDate) ?? 0) + l.lineTotalCents);
   }
@@ -582,13 +827,52 @@ export function salesByDay(lines: OrderLine[], range: DateRange): DailySales[] {
 }
 
 /**
+ * 2b. salesByChannel
+ * Sales and distinct order count broken down by sales_channel within order_date [start, end].
+ */
+export function salesByChannel(
+  lines: OrderLine[],
+  range: DateRange,
+  filter?: MetricFilter,
+): ChannelSales[] {
+  assertRange(range);
+  const scoped = filterOrderLines(lines, filter);
+  const byChannel = new Map<string, { cents: number; orders: Set<string> }>();
+  let grandTotalCents = 0;
+
+  for (const l of scoped) {
+    if (!inRange(l.orderDate, range)) continue;
+    const channel = l.salesChannel || "Unknown";
+    const agg = byChannel.get(channel) ?? { cents: 0, orders: new Set<string>() };
+    agg.cents += l.lineTotalCents;
+    agg.orders.add(l.orderId);
+    byChannel.set(channel, agg);
+    grandTotalCents += l.lineTotalCents;
+  }
+
+  return [...byChannel.entries()]
+    .map(([channel, a]) => ({
+      channel,
+      sales: toMoney(a.cents),
+      orders: a.orders.size,
+      sharePct: grandTotalCents === 0 ? 0 : Math.round((a.cents / grandTotalCents) * 1000) / 10,
+    }))
+    .sort((a, b) => b.sales - a.sales || (a.channel < b.channel ? -1 : a.channel > b.channel ? 1 : 0));
+}
+
+/**
  * 3. ordersByDay
  * DISTINCT order_id per order_date. A 3-line order counts as 1. One entry for
  * every day in the range (0 when empty).
  */
-export function ordersByDay(lines: OrderLine[], range: DateRange): DailyOrders[] {
+export function ordersByDay(
+  lines: OrderLine[],
+  range: DateRange,
+  filter?: MetricFilter,
+): DailyOrders[] {
   const perDay = new Map<string, Set<string>>(listDays(range).map((d) => [d, new Set<string>()]));
-  for (const l of lines) {
+  const scoped = filterOrderLines(lines, filter);
+  for (const l of scoped) {
     if (!inRange(l.orderDate, range)) continue;
     perDay.get(l.orderDate)?.add(l.orderId);
   }
@@ -600,11 +884,16 @@ export function ordersByDay(lines: OrderLine[], range: DateRange): DailyOrders[]
  * (sum of line_total) / (distinct order_id), by order_date in range.
  * Rounded to the nearest cent (halves round up). No orders => null.
  */
-export function averageOrderValue(lines: OrderLine[], range: DateRange): AverageOrderValueResult {
+export function averageOrderValue(
+  lines: OrderLine[],
+  range: DateRange,
+  filter?: MetricFilter,
+): AverageOrderValueResult {
   assertRange(range);
+  const scoped = filterOrderLines(lines, filter);
   const orderIds = new Set<string>();
   let totalCents = 0;
-  for (const l of lines) {
+  for (const l of scoped) {
     if (!inRange(l.orderDate, range)) continue;
     orderIds.add(l.orderId);
     totalCents += l.lineTotalCents;
@@ -628,17 +917,19 @@ export function topProductsByRevenue(
   lines: OrderLine[],
   range: DateRange,
   limit: number = 10,
+  filter?: MetricFilter,
 ): ProductRevenue[] {
   assertRange(range);
   if (!Number.isInteger(limit) || limit < 1) {
     throw new RangeError(`limit must be a whole number >= 1 (got ${String(limit)}).`);
   }
+  const scoped = filterOrderLines(lines, filter);
   const byProduct = new Map<
     string,
     { title: string; cents: number; units: number; orders: Set<string> }
   >();
 
-  for (const l of lines) {
+  for (const l of scoped) {
     if (!inRange(l.orderDate, range)) continue;
     const agg = byProduct.get(l.productId) ?? {
       title: l.productTitle,
@@ -665,6 +956,122 @@ export function topProductsByRevenue(
       unitsSold: a.units,
       orderCount: a.orders.size,
     }));
+}
+
+/**
+ * 6. repeatCustomers
+ * Repeat vs. new customer breakdown and monthly trend by order_date in range.
+ */
+export function repeatCustomers(
+  lines: OrderLine[],
+  range: DateRange,
+  filter?: MetricFilter,
+): RepeatCustomersResult {
+  assertRange(range);
+  const scoped = filterOrderLines(lines, filter);
+
+  const orders = new Map<
+    string,
+    { orderDate: string; customerId: string | null; isRepeat: boolean; cents: number }
+  >();
+
+  for (const l of scoped) {
+    if (!inRange(l.orderDate, range)) continue;
+    const existing = orders.get(l.orderId);
+    if (existing) {
+      existing.cents += l.lineTotalCents;
+      existing.isRepeat = existing.isRepeat || l.isRepeatCustomer;
+      if (!existing.customerId && l.customerId) existing.customerId = l.customerId;
+    } else {
+      orders.set(l.orderId, {
+        orderDate: l.orderDate,
+        customerId: l.customerId,
+        isRepeat: l.isRepeatCustomer,
+        cents: l.lineTotalCents,
+      });
+    }
+  }
+
+  const monthBuckets = new Map<
+    string,
+    { repeatOrders: number; newOrders: number; repeatCustomers: Set<string>; repeatCents: number }
+  >(
+    listMonths(range).map((period) => [
+      period,
+      { repeatOrders: 0, newOrders: 0, repeatCustomers: new Set<string>(), repeatCents: 0 },
+    ]),
+  );
+
+  const allCustomers = new Set<string>();
+  const repeatCustomerIds = new Set<string>();
+  const ordersByCustomer = new Map<string, number>();
+
+  let repeatOrders = 0;
+  let newOrders = 0;
+  let repeatCents = 0;
+  let totalCents = 0;
+
+  for (const [orderId, ord] of orders.entries()) {
+    const custKey = ord.customerId ?? `order:${orderId}`;
+    allCustomers.add(custKey);
+    if (ord.customerId) {
+      ordersByCustomer.set(ord.customerId, (ordersByCustomer.get(ord.customerId) ?? 0) + 1);
+    }
+
+    totalCents += ord.cents;
+    const monthKey = ord.orderDate.slice(0, 7);
+    const bucket = monthBuckets.get(monthKey);
+
+    if (ord.isRepeat) {
+      repeatOrders += 1;
+      repeatCents += ord.cents;
+      repeatCustomerIds.add(custKey);
+      if (bucket) {
+        bucket.repeatOrders += 1;
+        bucket.repeatCustomers.add(custKey);
+        bucket.repeatCents += ord.cents;
+      }
+    } else {
+      newOrders += 1;
+      if (bucket) {
+        bucket.newOrders += 1;
+      }
+    }
+  }
+
+  let multiOrderCustomersInRange = 0;
+  for (const count of ordersByCustomer.values()) {
+    if (count >= 2) multiOrderCustomersInRange += 1;
+  }
+
+  const totalOrders = repeatOrders + newOrders;
+  const byMonth: RepeatCustomerPeriod[] = [...monthBuckets.entries()].map(([period, b]) => {
+    const monthTotal = b.repeatOrders + b.newOrders;
+    return {
+      period,
+      repeatOrders: b.repeatOrders,
+      newOrders: b.newOrders,
+      totalOrders: monthTotal,
+      repeatOrderSharePct: monthTotal === 0 ? 0 : Math.round((b.repeatOrders / monthTotal) * 1000) / 10,
+      repeatCustomers: b.repeatCustomers.size,
+      repeatSales: toMoney(b.repeatCents),
+    };
+  });
+
+  return {
+    start: range.start,
+    end: range.end,
+    totalOrders,
+    repeatOrders,
+    newOrders,
+    repeatOrderSharePct: totalOrders === 0 ? 0 : Math.round((repeatOrders / totalOrders) * 1000) / 10,
+    distinctCustomers: allCustomers.size,
+    repeatCustomerCount: repeatCustomerIds.size,
+    multiOrderCustomersInRange,
+    repeatSales: toMoney(repeatCents),
+    totalSales: toMoney(totalCents),
+    byMonth,
+  };
 }
 
 /** Convenience: all five metrics for one range, keyed by their exact names. */

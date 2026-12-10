@@ -7,6 +7,9 @@ const nextConfig: NextConfig = {
   },
   cacheComponents: true,
   partialPrefetching: true,
+  outputFileTracingIncludes: {
+    "/api/chat": ["./data/**/*"],
+  },
   turbopack: {
     rules: {
       "*.css": {

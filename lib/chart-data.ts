@@ -59,10 +59,14 @@ function isRecord(value: unknown): value is Record<string, unknown> {
 
 const isNum = (v: unknown): v is number => typeof v === "number" && Number.isFinite(v);
 const isStr = (v: unknown): v is string => typeof v === "string" && v.length > 0;
-const isDay = (v: unknown): v is string => typeof v === "string" && /^\d{4}-\d{2}-\d{2}$/.test(v);
+const isDay = (v: unknown): v is string => typeof v === "string" && /^\d{4}-\d{2}(?:-\d{2})?$/.test(v);
 
 function plural(n: number, one: string, many: string): string {
   return `${n} ${n === 1 ? one : many}`;
+}
+
+function usd(value: number): string {
+  return `$${value.toFixed(2)}`;
 }
 
 /** Returns null when the data does not have the expected shape. */
@@ -138,20 +142,51 @@ export function buildChartPayload(accepted: AcceptedToolResult, id: string): Cha
       };
     }
 
-    case "returnsByProduct": {
+    case "salesByChannel": {
       if (!Array.isArray(data)) return null;
       const rows: BarRow[] = [];
       for (const row of data) {
         if (
           !isRecord(row) ||
-          !isStr(row.productTitle) ||
-          !isNum(row.refundAmount) ||
-          !isNum(row.returnedLineItems)
+          !isStr(row.channel) ||
+          !isNum(row.sales) ||
+          !isNum(row.orders) ||
+          !isNum(row.sharePct)
         ) {
           return null;
         }
         rows.push({
-          label: row.productTitle,
+          label: row.channel,
+          value: row.sales,
+          detail: `${row.sharePct}% of sales · ${plural(row.orders, "order", "orders")}`,
+        });
+      }
+      return {
+        ...base,
+        type: "hbar",
+        title: "Sales by channel",
+        valueFormat: "currency",
+        empty: rows.length === 0,
+        emptyMessage:
+          rows.length === 0
+            ? "No sales were recorded for these channels. The period is covered by the dataset."
+            : null,
+        rows,
+      };
+    }
+
+    case "returnsByProduct": {
+      if (!Array.isArray(data)) return null;
+      const isReasonView = data.some((row) => isRecord(row) && isStr(row.reason));
+      const rows: BarRow[] = [];
+      for (const row of data) {
+        if (!isRecord(row) || !isNum(row.refundAmount) || !isNum(row.returnedLineItems)) {
+          return null;
+        }
+        const label = isReasonView ? row.reason : row.productTitle;
+        if (!isStr(label)) return null;
+        rows.push({
+          label,
           value: row.refundAmount,
           detail: plural(row.returnedLineItems, "returned line item", "returned line items"),
         });
@@ -159,13 +194,83 @@ export function buildChartPayload(accepted: AcceptedToolResult, id: string): Cha
       return {
         ...base,
         type: "hbar",
-        title: "Returns by product (refund amount)",
+        title: isReasonView ? "Returns by reason (refund amount)" : "Returns by product (refund amount)",
         valueFormat: "currency",
         empty: rows.length === 0,
         emptyMessage:
           rows.length === 0
             ? "No returns were recorded in this period. The period is covered by the dataset."
             : null,
+        rows,
+      };
+    }
+
+    case "repeatCustomers": {
+      if (
+        !isRecord(data) ||
+        !isNum(data.totalOrders) ||
+        !isNum(data.repeatOrders) ||
+        !isNum(data.newOrders) ||
+        !isNum(data.repeatOrderSharePct) ||
+        !isNum(data.repeatCustomerCount) ||
+        !isNum(data.multiOrderCustomersInRange) ||
+        !isNum(data.repeatSales) ||
+        !isNum(data.totalSales) ||
+        !Array.isArray(data.byMonth)
+      ) {
+        return null;
+      }
+
+      const empty = data.totalOrders === 0;
+      const requestedView = data.view === "trend" || data.view === "summary" ? data.view : null;
+      const useTrend =
+        !empty && data.byMonth.length > 1 && requestedView === "trend";
+
+      if (useTrend) {
+        const points: SeriesPoint[] = [];
+        for (const m of data.byMonth) {
+          if (!isRecord(m) || !isDay(m.period) || !isNum(m.repeatOrders)) return null;
+          points.push({ x: m.period, y: m.repeatOrders });
+        }
+        return {
+          ...base,
+          type: "bar",
+          title: "Repeat customer orders by month",
+          valueFormat: "count",
+          empty: false,
+          emptyMessage: null,
+          points,
+        };
+      }
+
+      const newSharePct = Math.round((100 - data.repeatOrderSharePct) * 10) / 10;
+      const newSales = Math.max(0, Math.round((data.totalSales - data.repeatSales) * 100) / 100);
+      const rows: BarRow[] = empty
+        ? []
+        : [
+            {
+              label: "Repeat customer orders",
+              value: data.repeatOrders,
+              detail:
+                `${data.repeatOrderSharePct}% of orders · ${plural(data.repeatCustomerCount, "repeat customer", "repeat customers")} · ` +
+                `${data.multiOrderCustomersInRange} ordered 2+ times · ${usd(data.repeatSales)}`,
+            },
+            {
+              label: "New customer orders",
+              value: data.newOrders,
+              detail: `${newSharePct}% of orders · ${usd(newSales)}`,
+            },
+          ];
+
+      return {
+        ...base,
+        type: "hbar",
+        title: "Repeat vs. new customer orders",
+        valueFormat: "count",
+        empty,
+        emptyMessage: empty
+          ? "No orders matched in this period. The period is covered by the dataset."
+          : null,
         rows,
       };
     }

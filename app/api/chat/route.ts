@@ -5,9 +5,8 @@ import {
   parseRateLimit,
 } from "@/lib/request-guard";
 
-export const runtime = "nodejs";
-// No `dynamic = "force-dynamic"`: with cacheComponents enabled that segment
-// config is replaced by Cache Components, and POST handlers are never cached.
+// No `dynamic` or `runtime` exports: with cacheComponents enabled those segment
+// configs are incompatible (Node.js is the default, and POST handlers are never cached).
 
 // In-memory and per instance: see lib/request-guard.ts for the limits of this.
 const limiter = createRateLimiter({

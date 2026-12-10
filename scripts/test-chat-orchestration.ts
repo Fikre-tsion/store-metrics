@@ -253,7 +253,7 @@ async function main(): Promise<void> {
 
   // ---- the request sent to OpenRouter ------------------------------------
 
-  await test("the serialized request is a streaming tool-calling request for exactly five metrics, without strict", async () => {
+  await test("the serialized request is a streaming tool-calling request for all seven metrics, without strict", async () => {
     const { up, response } = await chat("hello there", [() => sse([text("hi"), finish("stop")])]);
     await collect(response);
     const body = up.sent[0];
@@ -262,7 +262,15 @@ async function main(): Promise<void> {
     assert.equal(body.tool_choice, "auto");
     assert.equal(body.max_tokens, 1500);
     const names = (body.tools as Array<{ function: { name: string } }>).map((t) => t.function.name).sort();
-    assert.deepEqual(names, ["averageOrderValue", "ordersByDay", "returnsByProduct", "salesByDay", "topProductsByRevenue"]);
+    assert.deepEqual(names, [
+      "averageOrderValue",
+      "ordersByDay",
+      "repeatCustomers",
+      "returnsByProduct",
+      "salesByChannel",
+      "salesByDay",
+      "topProductsByRevenue",
+    ]);
     assert.equal(JSON.stringify(body).includes('"strict"'), false);
     for (const tool of body.tools as Array<{ type: string; function: { parameters: Json } }>) {
       assert.equal(tool.type, "function");
@@ -590,7 +598,7 @@ async function main(): Promise<void> {
     delete process.env.OPENROUTER_MODEL;
     try {
       const route = await import("../app/api/chat/route");
-      assert.equal(route.runtime, "nodejs");
+      assert.equal((route as Record<string, unknown>).runtime, undefined);
       assert.equal((route as Record<string, unknown>).dynamic, undefined);
 
       const post = (headers: Record<string, string> = {}) =>

@@ -25,7 +25,10 @@ import {
   averageOrderValue,
   ordersByDay,
   parseOrderLines,
+  repeatCustomers,
   returnsByProduct,
+  returnsByReason,
+  salesByChannel,
   salesByDay,
   topProductsByRevenue,
   loadOrderLines,
@@ -35,7 +38,9 @@ import {
 import {
   AVERAGE_ORDER_VALUE_TOOL,
   ORDERS_BY_DAY_TOOL,
+  REPEAT_CUSTOMERS_TOOL,
   RETURNS_BY_PRODUCT_TOOL,
+  SALES_BY_CHANNEL_TOOL,
   SALES_BY_DAY_TOOL,
   TOP_PRODUCTS_BY_REVENUE_TOOL,
   TOOL_NAMES,
@@ -161,24 +166,28 @@ const cents = (n: number): number => Math.round(n * 100);
 // ---------------------------------------------------------------------------
 section("A. Tool definitions and strict schemas");
 
-test("exactly the five required tools exist, in order", () => {
+test("all seven required tools exist, in order", () => {
   assert.deepEqual([...TOOL_NAMES], [
     "averageOrderValue",
     "ordersByDay",
+    "repeatCustomers",
     "returnsByProduct",
+    "salesByChannel",
     "salesByDay",
     "topProductsByRevenue",
   ]);
   assert.equal(AVERAGE_ORDER_VALUE_TOOL, "averageOrderValue");
   assert.equal(ORDERS_BY_DAY_TOOL, "ordersByDay");
+  assert.equal(REPEAT_CUSTOMERS_TOOL, "repeatCustomers");
   assert.equal(RETURNS_BY_PRODUCT_TOOL, "returnsByProduct");
+  assert.equal(SALES_BY_CHANNEL_TOOL, "salesByChannel");
   assert.equal(SALES_BY_DAY_TOOL, "salesByDay");
   assert.equal(TOP_PRODUCTS_BY_REVENUE_TOOL, "topProductsByRevenue");
 });
 
-test("registry and openRouterTools contain exactly those five names", () => {
+test("registry and openRouterTools contain exactly those seven names", () => {
   assert.deepEqual(Object.keys(toolRegistry).sort(), [...TOOL_NAMES].sort());
-  assert.equal(openRouterTools.length, 5);
+  assert.equal(openRouterTools.length, 7);
   assert.deepEqual(openRouterTools.map((t) => t.function.name), [...TOOL_NAMES]);
 });
 
@@ -203,20 +212,32 @@ test("strict mode: every property is required and every optional one is nullable
   }
 });
 
-test("range properties are preset/start/end; only topProductsByRevenue adds limit", () => {
+test("range/filter properties are shared; specialized tools add limit, groupBy, or view", () => {
   for (const tool of openRouterTools) {
     const keys = Object.keys(tool.function.parameters.properties).sort();
     if (tool.function.name === "topProductsByRevenue") {
-      assert.deepEqual(keys, ["end", "limit", "preset", "start"]);
+      assert.deepEqual(keys, ["category", "channel", "end", "limit", "preset", "start"]);
+    } else if (tool.function.name === "returnsByProduct") {
+      assert.deepEqual(keys, ["category", "channel", "end", "groupBy", "preset", "start"]);
+    } else if (tool.function.name === "repeatCustomers") {
+      assert.deepEqual(keys, ["category", "channel", "end", "preset", "start", "view"]);
     } else {
-      assert.deepEqual(keys, ["end", "preset", "start"]);
+      assert.deepEqual(keys, ["category", "channel", "end", "preset", "start"]);
     }
   }
 });
 
-test("preset enum lists exactly the four presets (plus null)", () => {
+test("preset enum lists the supported presets (plus null)", () => {
   for (const tool of openRouterTools) {
-    assert.deepEqual(tool.function.parameters.properties.preset?.enum, ["thisWeek", "lastWeek", "thisMonth", "lastMonth", null]);
+    assert.deepEqual(tool.function.parameters.properties.preset?.enum, [
+      "thisWeek",
+      "lastWeek",
+      "thisMonth",
+      "lastMonth",
+      "last30Days",
+      "allTime",
+      null,
+    ]);
   }
 });
 
@@ -234,7 +255,7 @@ test("definitions are frozen and survive JSON round-trip", () => {
 
 test("returnsByProduct describes return_date; the others describe order date", () => {
   assert.match(toolRegistry.returnsByProduct.definition.function.description, /return date/i);
-  for (const name of ["averageOrderValue", "ordersByDay", "salesByDay", "topProductsByRevenue"] as const) {
+  for (const name of ["averageOrderValue", "ordersByDay", "repeatCustomers", "salesByChannel", "salesByDay", "topProductsByRevenue"] as const) {
     assert.match(toolRegistry[name].definition.function.description, /order date/i, name);
   }
 });
@@ -350,7 +371,7 @@ for (const [preset, today, expected] of PRESET_CASES) {
 
 test("every tool accepts every preset", async () => {
   for (const name of TOOL_NAMES) {
-    for (const preset of ["thisWeek", "lastWeek", "thisMonth", "lastMonth"]) {
+    for (const preset of ["thisWeek", "lastWeek", "thisMonth", "lastMonth", "last30Days", "allTime"]) {
       expectSuccess(await run(name, { preset }));
     }
   }
@@ -448,11 +469,10 @@ const UNSUPPORTED_PHRASES: Array<[string, string]> = [
   ["What was my ROAS last month?", "roas"],
   ["roas", "roas"],
   ["Show return on ad spend", "roas"],
+  ["what's my ad spend on Meta this month", "roas"],
   ["What is the customer lifetime value?", "customer_lifetime_value"],
   ["average CLV by cohort", "customer_lifetime_value"],
   ["what's our LTV", "customer_lifetime_value"],
-  ["What is my repeat customer rate?", "repeat_customer_rate"],
-  ["How many repeat buyers do we have?", "repeat_customer_rate"],
   ["What is our customer acquisition cost?", "customer_acquisition_cost"],
   ["calculate CAC for October", "customer_acquisition_cost"],
   ["What is my profit margin?", "profit_margin"],
@@ -461,6 +481,7 @@ const UNSUPPORTED_PHRASES: Array<[string, string]> = [
   ["What are my inventory levels?", "inventory_levels"],
   ["which products are low on stock levels", "inventory_levels"],
   ["How much inventory do we have left?", "inventory_levels"],
+  ["how many fleece vests do i have left in stock", "inventory_levels"],
   ["Which marketing channel drove sales? marketing attribution please", "marketing_attribution"],
   ["Give me attribution by campaign", "marketing_attribution"],
 ];
@@ -481,6 +502,10 @@ const SUPPORTED_PHRASES = [
   "Which products were returned last week?",
   "Show my top 5 products by revenue",
   "Compare sales between October 20 and October 26",
+  "What is my repeat customer rate?",
+  "How many repeat buyers do we have?",
+  "how many ppl bought twice in october",
+  "return rate on boots lately?",
   "",
 ];
 
@@ -495,10 +520,18 @@ test("non-string input to findUnsupportedMetric returns null instead of throwing
   assert.equal(findUnsupportedMetric(42 as unknown as string), null);
 });
 
-test("the unsupported-metric message lists the five supported metrics and invents nothing", () => {
+test("the unsupported-metric message lists the supported metrics and invents nothing", () => {
   const found = findUnsupportedMetric("what is my ROAS");
   assert.ok(found);
-  for (const phrase of ["average order value", "orders by day", "returns by product", "sales by day", "top products by revenue"]) {
+  for (const phrase of [
+    "average order value",
+    "orders by day",
+    "repeat customers",
+    "returns by product",
+    "sales by channel",
+    "sales by day",
+    "top products by revenue",
+  ]) {
     assert.ok(found.message.includes(phrase), phrase);
   }
   assert.doesNotMatch(found.message, /\d/);
@@ -733,6 +766,9 @@ test("each tool returns exactly what the metric function returns", async () => {
   assert.deepEqual(expectSuccess(await a("ordersByDay")).data, ordersByDay(parsed.lines, range));
   assert.deepEqual(expectSuccess(await a("averageOrderValue")).data, averageOrderValue(parsed.lines, range));
   assert.deepEqual(expectSuccess(await a("returnsByProduct")).data, returnsByProduct(parsed.lines, range));
+  assert.deepEqual(expectSuccess(await a("returnsByProduct", { groupBy: "reason" })).data, returnsByReason(parsed.lines, range));
+  assert.deepEqual(expectSuccess(await a("salesByChannel")).data, salesByChannel(parsed.lines, range));
+  assert.deepEqual(expectSuccess(await a("repeatCustomers")).data, repeatCustomers(parsed.lines, range));
   assert.deepEqual(expectSuccess(await a("topProductsByRevenue", { limit: 2 })).data, topProductsByRevenue(parsed.lines, range, 2));
 });
 
@@ -857,6 +893,123 @@ realTest("real CSV: parsing reports no skipped rows", async (loader) => {
   const r = expectSuccess(await executeTool("salesByDay", { start: "2025-10-20", end: "2025-10-26" }, { loader }));
   assert.equal(r.meta.skippedRowCount, 0);
   assert.equal(r.meta.dataIssueCount, 0);
+});
+
+// ---------------------------------------------------------------------------
+// L. REAL CSV: filters, repeat customers, channel split, return reasons
+// ---------------------------------------------------------------------------
+section("L. Real CSV: Acceptance Question filters & new metrics");
+
+realTest("real CSV: online store filter for last 30 days (AQ-01)", async (loader) => {
+  const r = expectSuccess(
+    await executeTool(
+      "salesByDay",
+      { start: "2025-09-27", end: "2025-10-26", channel: "Online Store" },
+      { loader },
+    ),
+  );
+  const total = (r.data as ReturnType<typeof salesByDay>).reduce((s, d) => s + cents(d.sales), 0);
+  // Online Store orders in 2025-09-27..2025-10-26: Oct 2 (243), Oct 7 (219), Oct 11 (159), Oct 15 (212.40), Oct 21 (159), Oct 23 (238.50) = 1230.90
+  assert.equal(total, 123090);
+});
+
+realTest("real CSV: jackets category filter on returns and sales last week (AQ-03, AQ-05)", async (loader) => {
+  const ret = expectSuccess(
+    await executeTool("returnsByProduct", { preset: "lastWeek", category: "Jackets" }, { loader, today: FIXED_TODAY }),
+  );
+  const rData = ret.data as ReturnType<typeof returnsByProduct>;
+  assert.deepEqual(
+    rData.map((p) => [p.productTitle, p.returnedLineItems]),
+    [
+      ["Alpine Down Parka", 3],
+      ["Northridge Insulated Jacket", 1],
+    ],
+  );
+  const sales = expectSuccess(
+    await executeTool("salesByDay", { preset: "lastWeek", category: "Jackets" }, { loader, today: FIXED_TODAY }),
+  );
+  const sTotal = (sales.data as ReturnType<typeof salesByDay>).reduce((s, d) => s + cents(d.sales), 0);
+  // Oct 21 Northridge Insulated Jacket ($159) + Oct 23 Alpine Down Parka ($197.10) = $356.10
+  assert.equal(sTotal, 35610);
+});
+
+realTest("real CSV: hoodies / boots / September jakets return empty covered arrays without crashing (AQ-06, AQ-12, AQ-16)", async (loader) => {
+  const hoodies = expectSuccess(
+    await executeTool("topProductsByRevenue", { start: "2025-08-01", end: "2025-08-31", limit: 5, category: "Hoodies" }, { loader }),
+  );
+  assert.deepEqual(hoodies.data, []);
+
+  const boots = expectSuccess(
+    await executeTool("returnsByProduct", { preset: "allTime", category: "Boots" }, { loader, today: "2025-10-27" }),
+  );
+  assert.deepEqual(boots.data, []);
+
+  const sepJackets = expectSuccess(
+    await executeTool(
+      "returnsByProduct",
+      { start: "2025-09-01", end: "2025-09-30", category: "jakets", groupBy: "reason" },
+      { loader },
+    ),
+  );
+  assert.deepEqual(sepJackets.data, []);
+});
+
+realTest("real CSV: repeatCustomers covers October multi-order, summer trend, beanies, and share (AQ-04, AQ-10, AQ-14, AQ-18)", async (loader) => {
+  const full = expectSuccess(
+    await executeTool("repeatCustomers", { preset: "allTime" }, { loader, today: "2025-10-27" }),
+  );
+  const f = full.data as ReturnType<typeof repeatCustomers>;
+  assert.equal(f.totalOrders, 20);
+  assert.equal(f.repeatOrders, 8);
+  assert.equal(f.newOrders, 12);
+  assert.equal(f.repeatOrderSharePct, 40);
+  assert.equal(f.byMonth.map((m) => m.repeatOrders).join(","), "0,1,0,1,1,5");
+
+  const oct = expectSuccess(
+    await executeTool("repeatCustomers", { start: "2025-10-01", end: "2025-10-27" }, { loader }),
+  );
+  const o = oct.data as ReturnType<typeof repeatCustomers>;
+  assert.equal(o.repeatOrders, 5);
+  assert.equal(o.repeatCustomerCount, 4);
+  assert.equal(o.multiOrderCustomersInRange, 1);
+
+  const beanies = expectSuccess(
+    await executeTool("repeatCustomers", { preset: "allTime", category: "Beanies, Scarves" }, { loader, today: "2025-10-27" }),
+  );
+  const b = beanies.data as ReturnType<typeof repeatCustomers>;
+  assert.equal(b.totalOrders, 2);
+  assert.equal(b.repeatOrders, 1);
+  assert.equal(b.repeatOrderSharePct, 50);
+});
+
+realTest("real CSV: sweaters filter and POS vs Online Store channel split (AQ-15, AQ-17)", async (loader) => {
+  const sweaters = expectSuccess(
+    await executeTool("topProductsByRevenue", { preset: "allTime", category: "Sweaters" }, { loader, today: "2025-10-27" }),
+  );
+  const sw = sweaters.data as ReturnType<typeof topProductsByRevenue>;
+  assert.equal(sw[0]?.productTitle, "Merino Crew Sweater");
+
+  const split = expectSuccess(
+    await executeTool("salesByChannel", { preset: "allTime", channel: "Point of Sale, Online Store" }, { loader, today: "2025-10-27" }),
+  );
+  const ch = split.data as ReturnType<typeof salesByChannel>;
+  assert.deepEqual(ch.map((c) => c.channel), ["Online Store", "Point of Sale"]);
+});
+
+realTest("lenient mode applies defaultRange and normalizes snake_case presets", async (loader) => {
+  const def = expectSuccess(
+    await executeTool(
+      "returnsByProduct",
+      {},
+      { loader, today: "2025-10-27", defaultRange: { start: "2025-05-01", end: "2025-10-27" }, lenient: true },
+    ),
+  );
+  assert.deepEqual(def.range, { start: "2025-05-01", end: "2025-10-27" });
+
+  const norm = expectSuccess(
+    await executeTool("salesByDay", { preset: "last_week", limit: null }, { loader, today: FIXED_TODAY, lenient: true }),
+  );
+  assert.deepEqual(norm.range, WINDOW);
 });
 
 // ---------------------------------------------------------------------------

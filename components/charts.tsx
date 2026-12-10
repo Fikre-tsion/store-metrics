@@ -27,6 +27,15 @@ const shortDateYear = new Intl.DateTimeFormat("en-US", {
   day: "numeric",
   year: "numeric",
 });
+const shortMonth = new Intl.DateTimeFormat("en-US", {
+  timeZone: "UTC",
+  month: "short",
+});
+const shortMonthYear = new Intl.DateTimeFormat("en-US", {
+  timeZone: "UTC",
+  month: "short",
+  year: "numeric",
+});
 const longDate = new Intl.DateTimeFormat("en-US", {
   timeZone: "UTC",
   month: "long",
@@ -34,7 +43,16 @@ const longDate = new Intl.DateTimeFormat("en-US", {
   year: "numeric",
 });
 
-const toDate = (iso: string): Date => new Date(`${iso}T00:00:00Z`);
+const isMonthIso = (iso: string): boolean => /^\d{4}-\d{2}$/.test(iso);
+const toDate = (iso: string): Date => new Date(`${isMonthIso(iso) ? `${iso}-01` : iso}T00:00:00Z`);
+
+function formatSeriesTick(iso: string): string {
+  return (isMonthIso(iso) ? shortMonth : shortDate).format(toDate(iso));
+}
+
+function formatSeriesDetailDate(iso: string): string {
+  return (isMonthIso(iso) ? shortMonthYear : shortDateYear).format(toDate(iso));
+}
 
 export function formatValue(value: number, format: ValueFormat): string {
   return format === "currency" ? currency2.format(value) : integer.format(value);
@@ -98,10 +116,11 @@ function SeriesChart({ chart }: { chart: SeriesChartPayload }) {
   const xCenter = (i: number) => (chart.type === "bar" ? xBar(i) + barWidth / 2 : xLine(i));
 
   const path = points.map((p, i) => `${i === 0 ? "M" : "L"}${xLine(i).toFixed(1)},${y(p.y).toFixed(1)}`).join(" ");
+  const isMonthly = points.length > 0 && isMonthIso(points[0].x);
   const valueName = chart.valueFormat === "currency" ? "Sales" : "Orders";
   const label =
     `${chart.title}, ${formatRange(chart.range)}. ` +
-    `${chart.type === "line" ? "Line" : "Column"} chart of ${n} ${n === 1 ? "day" : "days"}. ` +
+    `${chart.type === "line" ? "Line" : "Column"} chart of ${n} ${isMonthly ? (n === 1 ? "month" : "months") : (n === 1 ? "day" : "days")}. ` +
     `Total ${formatValue(total, chart.valueFormat)}.`;
 
   return (
@@ -139,7 +158,7 @@ function SeriesChart({ chart }: { chart: SeriesChartPayload }) {
                 textAnchor="middle"
                 className="fill-zinc-500 text-[11px] dark:fill-zinc-400"
               >
-                {shortDate.format(toDate(p.x))}
+                {formatSeriesTick(p.x)}
               </text>
             ),
         )}
@@ -162,7 +181,7 @@ function SeriesChart({ chart }: { chart: SeriesChartPayload }) {
                 r={n <= 31 ? 3.5 : 1.5}
                 className="fill-blue-600 dark:fill-blue-400"
               >
-                <title>{`${shortDateYear.format(toDate(p.x))}: ${formatValue(p.y, chart.valueFormat)}`}</title>
+                <title>{`${formatSeriesDetailDate(p.x)}: ${formatValue(p.y, chart.valueFormat)}`}</title>
               </circle>
             ))}
           </>
@@ -177,7 +196,7 @@ function SeriesChart({ chart }: { chart: SeriesChartPayload }) {
               rx={1}
               className="fill-blue-600 dark:fill-blue-400"
             >
-              <title>{`${shortDateYear.format(toDate(p.x))}: ${formatValue(p.y, chart.valueFormat)}`}</title>
+              <title>{`${formatSeriesDetailDate(p.x)}: ${formatValue(p.y, chart.valueFormat)}`}</title>
             </rect>
           ))
         )}
@@ -187,14 +206,14 @@ function SeriesChart({ chart }: { chart: SeriesChartPayload }) {
         <caption>{label}</caption>
         <thead>
           <tr>
-            <th scope="col">Date</th>
+            <th scope="col">{isMonthly ? "Month" : "Date"}</th>
             <th scope="col">{valueName}</th>
           </tr>
         </thead>
         <tbody>
           {points.map((p) => (
             <tr key={p.x}>
-              <td>{shortDateYear.format(toDate(p.x))}</td>
+              <td>{formatSeriesDetailDate(p.x)}</td>
               <td>{formatValue(p.y, chart.valueFormat)}</td>
             </tr>
           ))}

@@ -10,15 +10,17 @@ A zero-cost analytics assistant for a Shopify **Store Order History** export (Ma
 
 ## 2. Supported metrics
 
-Exactly five. Nothing else is calculated, and unsupported questions (profit, ROAS, CLV, inventory and similar) are refused.
+Seven metrics are supported (with optional `channel` and `category` filters). Unsupported questions (ROAS, ad spend, CAC, CLV, profit/margin, inventory/stock levels, and attribution) are refused.
 
 | Metric | Date column | Chart |
 |---|---|---|
 | `salesByDay` | `order_date` | Line chart |
+| `salesByChannel` | `order_date` | Horizontal bars |
 | `ordersByDay` | `order_date` | Column chart |
 | `averageOrderValue` | `order_date` | KPI cards |
 | `topProductsByRevenue` | `order_date` | Horizontal bars |
-| `returnsByProduct` | `return_date` | Horizontal bars |
+| `repeatCustomers` | `order_date` | Column or horizontal bars |
+| `returnsByProduct` | `return_date` | Horizontal bars (product or return reason) |
 
 Definitions and calculation details: [metrics.md](./metrics.md). Date presets and rules: [date-rules.md](./date-rules.md).
 
@@ -87,7 +89,7 @@ On Windows PowerShell use `Copy-Item .env.example .env.local`. Production: `npm 
 ## 8. Tests and quality checks
 
 ```bash
-npm test                 # runs all six suites below, in order
+npm test                 # runs all seven suites below, in order
 npm run typecheck        # tsc --noEmit (see the note below on a fresh clone)
 npm run lint             # ESLint
 npm run build            # production build
@@ -100,13 +102,14 @@ Each suite can also be run on its own:
 | Command | Covers | Expected |
 |---|---|---|
 | `npm run test:metrics` | metric calculations, dates, CSV parsing | 42 passed |
-| `npm run test:tools` | tool layer and real-CSV golden values | 119 passed |
+| `npm run test:tools` | tool layer and real-CSV golden values | 129 passed |
 | `npm run test:chat-route` | chat request handling, unsupported-metric reply, event-stream shape | 13 passed |
 | `npm run test:coverage` | reference date, coverage guard, chart data, stream protocol | 26 passed |
 | `npm run test:chat` | tool-calling loop, streaming, limits, timeouts, failures, route guard, config placeholders | 35 passed |
-| `npm run test:frontend` | page and chart rendering, stream client, message state, browser-bundle safety, end to end | 26 passed |
+| `npm run test:frontend` | page and chart rendering, stream client, message state, browser-bundle safety, end to end | 27 passed |
+| `npm run test:acceptance` | all 20 acceptance questions (AQ-01 to AQ-20) end to end | 20 passed |
 
-That is 261 tests in total. No test calls OpenRouter or spends credits: the model is faked. The golden values for October 20 to 26, 2025 are sales $543.50, 4 orders, AOV $135.88, P-1001 returns $657 over 3 returned line items, and P-1002 returns $135.15 over 1.
+That is 292 tests in total. No test calls OpenRouter or spends credits: the model is faked. The golden values for October 20 to 26, 2025 are sales $543.50, 4 orders, AOV $135.88, P-1001 returns $657 over 3 returned line items, and P-1002 returns $135.15 over 1.
 
 **Not covered by automated tests:** clicking, typing, Enter to send, Stop, Try again, scrolling and the mobile layout (they need a real browser), and the behavior of your chosen free OpenRouter model. Check those by hand with `npm run dev`.
 
@@ -167,7 +170,7 @@ Limits per request: 5 model rounds, 6 tool calls per round, 12 in total, 40 KB p
 1. Push the repository to GitHub without `.env.local`.
 2. Import it into a free Vercel Hobby project (or any free Node host).
 3. Set `OPENROUTER_API_KEY` and `OPENROUTER_MODEL` as environment variables (add the optional ones if you need them), then deploy.
-4. The CSV is read from disk at request time. If the deployed app reports a missing data file, tell Next to include it with `outputFileTracingIncludes: { "/api/chat": ["./data/**/*"] }` in `next.config.ts`.
+4. `next.config.ts` includes `outputFileTracingIncludes: { "/api/chat": ["./data/**/*"] }` so the CSV is bundled into the `/api/chat` serverless function on Vercel.
 5. Hobby functions have a short maximum duration. The 55 second ceiling is set for a 60 second limit, so check your plan's limit.
 
 ## 12. Capturing the final screenshot

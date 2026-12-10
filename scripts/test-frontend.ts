@@ -215,6 +215,18 @@ async function main(): Promise<void> {
     }
   });
 
+  await test("repeatCustomers and salesByChannel render cleanly without crashes", async () => {
+    const repSummary = render(await chartFor("repeatCustomers", { preset: "allTime", view: "summary" }));
+    assert.ok(repSummary.includes("Repeat customer orders") && repSummary.includes("40% of orders"));
+
+    const repTrend = render(await chartFor("repeatCustomers", { preset: "allTime", view: "trend" }));
+    assert.ok(repTrend.includes("<svg") && repTrend.includes("Oct 2025"));
+    assert.equal(repTrend.includes("NaN") || repTrend.includes("Invalid"), false);
+
+    const ch = render(await chartFor("salesByChannel", { preset: "allTime", channel: "Point of Sale, Online Store" }));
+    assert.ok(ch.includes("Online Store") && ch.includes("Point of Sale"));
+  });
+
   await test("a covered period with no activity shows the empty message and no chart", async () => {
     const html = render(await chartFor("returnsByProduct", { preset: null, start: "2025-09-01", end: "2025-09-07" }));
     assert.ok(html.includes("No returns were recorded in this period"));

@@ -109,6 +109,9 @@ function isEmptyData(tool: string, data: unknown): boolean {
   if (tool === "averageOrderValue") {
     return isRecord(data) && data.orderCount === 0;
   }
+  if (tool === "repeatCustomers") {
+    return isRecord(data) && data.totalOrders === 0;
+  }
   if (!Array.isArray(data)) return false;
   if (data.length === 0) return true;
   if (tool === "salesByDay") return data.every((r) => isRecord(r) && r.sales === 0);
@@ -120,7 +123,7 @@ function trimData(tool: string, data: unknown, effective: DateRange): unknown {
   if ((tool === "salesByDay" || tool === "ordersByDay") && Array.isArray(data)) {
     return data.filter((row) => isRecord(row) && inRange(row.date, effective));
   }
-  if (tool === "averageOrderValue" && isRecord(data)) {
+  if ((tool === "averageOrderValue" || tool === "repeatCustomers") && isRecord(data)) {
     return { ...data, start: effective.start, end: effective.end };
   }
   return data;
