@@ -2,7 +2,8 @@
 
 A zero-cost analytics assistant for a Shopify **Store Order History** export (May to October 2025). A merchant asks a question in plain language and gets an answer plus a chart. Built with Next.js, React, TypeScript, OpenRouter and a CSV file. There is no database and there are no paid services.
 
-- **Live Vercel Preview (public permanent link):** https://store-metrics-nvxpvobc7-fkretsion7-8338s-projects.vercel.app
+- **Live Vercel Preview (public permanent link):** https://store-metrics-9gi2txfab-fkretsion7-8338s-projects.vercel.app
+- **Live Acceptance Report (`AQ-01`–`AQ-20`):** [docs/acceptance-live.md](./docs/acceptance-live.md)
 
 ![Winter jacket returns chart on live Vercel Preview](./docs/winter-jacket-returns.png)
 
@@ -94,6 +95,7 @@ On Windows PowerShell use `Copy-Item .env.example .env.local`. Production: `npm 
 
 ```bash
 npm test                 # runs all seven suites below, in order
+npm run check:live       # sends all 20 AQ cases to the deployed Vercel Preview /api/chat
 npm run typecheck        # tsc --noEmit (see the note below on a fresh clone)
 npm run lint             # ESLint
 npm run build            # production build

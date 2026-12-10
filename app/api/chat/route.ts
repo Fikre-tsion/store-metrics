@@ -23,5 +23,7 @@ export async function POST(
     return rejected;
   }
 
-  return handleChatRequest(request);
+  return handleChatRequest(request, {
+    logError: (message) => console.error("[api/chat]", message),
+  });
 }

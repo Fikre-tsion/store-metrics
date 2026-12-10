@@ -15,6 +15,7 @@
     "test:chat": "tsx scripts/test-chat-orchestration.ts",
     "test:frontend": "tsx scripts/test-frontend.ts",
     "test:acceptance": "tsx scripts/test-acceptance.ts",
+    "check:live": "tsx scripts/check-live.ts",
     "test": "npm run test:metrics && npm run test:tools && npm run test:chat-route && npm run test:coverage && npm run test:chat && npm run test:frontend && npm run test:acceptance"
   },
   "dependencies": {

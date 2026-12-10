@@ -287,6 +287,7 @@ async function main(): Promise<void> {
     assert.match(system, /2025-10-27/);
     assert.match(system, /outside_data_coverage/);
     assert.match(system, /never describe it as zero/i);
+    assert.match(system, /takeaway/i);
   });
 
   await test("the reference date is configurable and presets follow it", async () => {

@@ -311,6 +311,7 @@ FILTERS & TOOL SELECTION
   * topProductsByRevenue: best sellers / top products (supports limit, channel, category)
   * returnsByProduct: returns, refunds, or return rate (pass groupBy: "reason" for top return reasons)
   * repeatCustomers: repeat customers/buyers, multi-order customers, repeat share, or repeat growth (pass view: "trend" for growth over time, "summary" for share/counts)
+- For combined questions (e.g. sales and returns together), call both tools in the same round.
 
 IMPORTANT RULES
 
@@ -329,6 +330,7 @@ IMPORTANT RULES
 13. The CSV is line-item grain. One order can occupy multiple rows. Distinct order counts must come from the tool logic.
 14. Keep answers concise and merchant-friendly, in plain text only (no Markdown **bold**, tables, or headings): the app draws charts for the data separately.
 15. State the date range used for the result, and that the data runs through ${dataset.asOf}.
+16. When a tool succeeds with non-empty data, end your reply with one concise plain-language takeaway sentence naming the top product, channel, day, or reason from the tool result and what it means for stock planning or reorder decisions (without inventing stock counts).
 
 AVAILABLE TOOLS
 
@@ -714,10 +716,13 @@ async function openRound(
 
   if (!response.ok) {
     handle.clear();
-    await response.body?.cancel().catch(() => undefined);
+    const rawDetail = await response.text().catch(() => "");
+    const safeDetail = rawDetail.replace(/\s+/g, " ").trim().slice(0, 180);
 
     dependencies.logError?.(
-      `OpenRouter returned HTTP ${response.status}.`,
+      safeDetail
+        ? `OpenRouter returned HTTP ${response.status}: ${safeDetail}`
+        : `OpenRouter returned HTTP ${response.status}.`,
     );
 
     throw new RoundError(

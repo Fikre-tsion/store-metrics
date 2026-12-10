@@ -13,6 +13,8 @@ import { ChartCard } from "../components/charts";
 import { handleChatRequest } from "../lib/chat";
 import { createSseParser } from "../lib/stream-protocol";
 import type { StreamEvent } from "../lib/stream-protocol";
+import { ACCEPTANCE_CASES } from "./acceptance-cases";
+import type { MockToolCall } from "./acceptance-cases";
 
 const ENV = {
   OPENROUTER_API_KEY: "test-key",
@@ -67,7 +69,7 @@ function answerStream(text: string): Response {
 
 async function runQuestion(
   question: string,
-  calls: Array<[string, string, Record<string, unknown>]> | null,
+  calls: MockToolCall[] | null,
 ): Promise<{ events: StreamEvent[]; ms: number; renderedHtml: string[] }> {
   let round = 0;
   const fakeFetch = (async () => {
@@ -112,166 +114,12 @@ async function runQuestion(
   return { events, ms, renderedHtml };
 }
 
-type Case = {
-  id: string;
-  question: string;
-  calls: Array<[string, string, Record<string, unknown>]> | null;
-  expectChart: boolean;
-  verify: (html: string[], text: string) => void;
-};
-
-const CASES: Case[] = [
-  {
-    id: "AQ-01",
-    question: "sales last 30 days online store only",
-    calls: [["c1", "salesByDay", { start: "2025-09-27", end: "2025-10-26", channel: "Online Store" }]],
-    expectChart: true,
-    verify: (html) => assert.ok(html[0]?.includes("$1,230.90")),
-  },
-  {
-    id: "AQ-02",
-    question: "best sellers this season",
-    calls: [["c1", "topProductsByRevenue", { preset: "allTime" }]],
-    expectChart: true,
-    verify: (html) => assert.ok(html[0]?.includes("Alpine Down Parka")),
-  },
-  {
-    id: "AQ-03",
-    question: "which jackets came back the most last week",
-    calls: [["c1", "returnsByProduct", { preset: "lastWeek", category: "Jackets" }]],
-    expectChart: true,
-    verify: (html) => assert.ok(html[0]?.includes("Alpine Down Parka") && html[0]?.includes("$657.00")),
-  },
-  {
-    id: "AQ-04",
-    question: "are repeat customers growing since summer",
-    calls: [["c1", "repeatCustomers", { preset: "allTime", view: "trend" }]],
-    expectChart: true,
-    verify: (html) => assert.ok(html[0]?.includes("Repeat customer orders by month") && html[0]?.includes("Oct 2025")),
-  },
-  {
-    id: "AQ-05",
-    question: "sales and returns on jackets last week",
-    calls: [
-      ["c1", "salesByDay", { preset: "lastWeek", category: "Jackets" }],
-      ["c2", "returnsByProduct", { preset: "lastWeek", category: "Jackets" }],
-    ],
-    expectChart: true,
-    verify: (html) => assert.equal(html.length, 2),
-  },
-  {
-    id: "AQ-06",
-    question: "top 5 hoodies in august",
-    calls: [["c1", "topProductsByRevenue", { start: "2025-08-01", end: "2025-08-31", limit: 5, category: "Hoodies" }]],
-    expectChart: true,
-    verify: (html) => assert.ok(html[0]?.includes("No products were sold")),
-  },
-  {
-    id: "AQ-07",
-    question: "what's my ad spend on Meta this month",
-    calls: null,
-    expectChart: false,
-    verify: (_html, text) => assert.match(text, /can't calculate/i),
-  },
-  {
-    id: "AQ-08",
-    question: "how are returns doing",
-    calls: [["c1", "returnsByProduct", {}]],
-    expectChart: true,
-    verify: (html) => assert.ok(html[0]?.includes("Alpine Down Parka")),
-  },
-  {
-    id: "AQ-09",
-    question: "how much did i make since labor day",
-    calls: [["c1", "salesByDay", { start: "2025-09-01", end: "2025-10-26" }]],
-    expectChart: true,
-    verify: (html) => assert.ok(html[0]?.includes("<svg")),
-  },
-  {
-    id: "AQ-10",
-    question: "how many ppl bought twice in october",
-    calls: [["c1", "repeatCustomers", { start: "2025-10-01", end: "2025-10-27" }]],
-    expectChart: true,
-    verify: (html) => assert.ok(html[0]?.includes("1 ordered 2+ times")),
-  },
-  {
-    id: "AQ-11",
-    question: "what's selling rn",
-    calls: [["c1", "topProductsByRevenue", { preset: "allTime" }]],
-    expectChart: true,
-    verify: (html) => assert.ok(html[0]?.includes("<ol")),
-  },
-  {
-    id: "AQ-12",
-    question: "return rate on boots lately?",
-    calls: [["c1", "returnsByProduct", { preset: "allTime", category: "Boots" }]],
-    expectChart: true,
-    verify: (html) => assert.ok(html[0]?.includes("No returns were recorded")),
-  },
-  {
-    id: "AQ-13",
-    question: "revenue by wk recently",
-    calls: [["c1", "salesByDay", { preset: "allTime" }]],
-    expectChart: true,
-    verify: (html) => assert.ok(html[0]?.includes("<svg")),
-  },
-  {
-    id: "AQ-14",
-    question: "repeat buyers lately on beanies and scarves",
-    calls: [["c1", "repeatCustomers", { preset: "allTime", category: "Beanies, Scarves", view: "summary" }]],
-    expectChart: true,
-    verify: (html) => assert.ok(html[0]?.includes("50% of orders")),
-  },
-  {
-    id: "AQ-15",
-    question: "which sweaters sell best",
-    calls: [["c1", "topProductsByRevenue", { preset: "allTime", category: "Sweaters" }]],
-    expectChart: true,
-    verify: (html) => assert.ok(html[0]?.includes("Merino Crew Sweater")),
-  },
-  {
-    id: "AQ-16",
-    question: "top return reasons for jakets in september",
-    calls: [["c1", "returnsByProduct", { start: "2025-09-01", end: "2025-09-30", category: "jakets", groupBy: "reason" }]],
-    expectChart: true,
-    verify: (html) => assert.ok(html[0]?.includes("No returns were recorded")),
-  },
-  {
-    id: "AQ-17",
-    question: "whats my pos vs online split",
-    calls: [["c1", "salesByChannel", { preset: "allTime", channel: "Point of Sale, Online Store" }]],
-    expectChart: true,
-    verify: (html) => assert.ok(html[0]?.includes("Online Store") && html[0]?.includes("Point of Sale")),
-  },
-  {
-    id: "AQ-18",
-    question: "repeat customer share",
-    calls: [["c1", "repeatCustomers", { preset: "allTime", view: "summary" }]],
-    expectChart: true,
-    verify: (html) => assert.ok(html[0]?.includes("40% of orders")),
-  },
-  {
-    id: "AQ-19",
-    question: "refunds been bad lately?",
-    calls: [["c1", "returnsByProduct", { preset: "allTime" }]],
-    expectChart: true,
-    verify: (html) => assert.ok(html[0]?.includes("Alpine Down Parka")),
-  },
-  {
-    id: "AQ-20",
-    question: "how many fleece vests do i have left in stock",
-    calls: null,
-    expectChart: false,
-    verify: (_html, text) => assert.match(text, /can't calculate/i),
-  },
-];
-
 async function main() {
   console.log("\nAcceptance Questions suite (AQ-01..AQ-20)\n");
   let passed = 0;
   let failed = 0;
 
-  for (const c of CASES) {
+  for (const c of ACCEPTANCE_CASES) {
     try {
       const { events, ms, renderedHtml } = await runQuestion(c.question, c.calls);
       const text = events.flatMap((e) => (e.type === "text" ? [e.delta] : [])).join("");
@@ -292,7 +140,7 @@ async function main() {
     }
   }
 
-  console.log(`\n${passed} passed, ${failed} failed, ${CASES.length} total\n`);
+  console.log(`\n${passed} passed, ${failed} failed, ${ACCEPTANCE_CASES.length} total\n`);
   if (failed > 0) process.exitCode = 1;
 }
 
