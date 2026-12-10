@@ -2,10 +2,14 @@
 
 A zero-cost analytics assistant for a Shopify **Store Order History** export (May to October 2025). A merchant asks a question in plain language and gets an answer plus a chart. Built with Next.js, React, TypeScript, OpenRouter and a CSV file. There is no database and there are no paid services.
 
+- **Live Vercel Preview (public permanent link):** https://store-metrics-nvxpvobc7-fkretsion7-8338s-projects.vercel.app
+
+![Winter jacket returns chart on live Vercel Preview](./docs/winter-jacket-returns.png)
+
 ## 1. What it does
 
 - Chat interface with streaming answers, charts, stop, retry and clear.
-- The language model never does the maths. It chooses one of five tools, and the tools calculate from the CSV.
+- The language model never does the maths. It chooses from seven tools, and the tools calculate deterministically from the CSV.
 - Every result is checked against the dataset's coverage before the model or the browser sees it, so a period the data knows nothing about is never reported as zero.
 
 ## 2. Supported metrics
@@ -36,12 +40,12 @@ lib/chat.ts                validation, unsupported-metric refusal, bounded tool 
    |                       streaming from OpenRouter
    |-- OpenRouter (free model)   text deltas and tool calls
    |-- lib/tools.ts              validates arguments, runs a metric
-   |      '-- lib/metrics.ts     CSV parsing, date rules, the five calculations
+   |      '-- lib/metrics.ts     CSV parsing, date rules, all metric calculations
    |-- lib/coverage.ts           coverage guard on every tool result
    '-- lib/chart-data.ts         chart payloads built only from guarded results
 ```
 
-`lib/metrics.ts` is the original, tested metrics engine and is not modified by the chat or UI work.
+`lib/metrics.ts` computes every metric deterministically in integer cents from `data/Store Order History, May to October 2025.csv` (supporting `customer_id`, `is_repeat_customer`, `product_category`, `sales_channel`, and `return_reason` alongside all core columns).
 
 ## 4. CSV format and coverage
 
@@ -158,7 +162,7 @@ Limits per request: 5 model rounds, 6 tool calls per round, 12 in total, 40 KB p
 ## 10. Known limitations
 
 - **Free models vary.** Some free models handle tool calling or streaming poorly. If answers are wrong or fail often, try another free model. If a provider does not stream, the answer arrives in one piece and the app still works.
-- **Tool schemas are sent without `strict`.** The schemas in `lib/tools.ts` are strict-style, but `strict` is removed before sending because free providers do not all accept it. Arguments are still validated on the server.
+- **Tool schemas are sent without `strict`.** The schemas in `lib/tools.ts` are strict-style for server tests, while `stripStrict` in `lib/chat.ts` removes `strict` and clears `required` before sending to OpenRouter so free models are not forced to invent placeholder filter values; `lenient` validation also normalizes sentinel strings (e.g. `"null"`, `"all channels"`) and all arguments are validated on the server.
 - **Rate limiting is best-effort.** Counters are in server memory per instance, so on serverless hosting they are not shared and reset when an instance is recycled. The client address comes from `X-Forwarded-For` or `X-Real-IP`, which are only trustworthy behind a proxy that sets them. The origin check stops other websites, not scripts. There is no authentication. Do not treat this as protection against a determined attacker.
 - **Coverage ends on the reference date.** Days after it are reported as "no information", not zero.
 - **Return coverage is not verified.** Returns reflect what is recorded in the CSV.
