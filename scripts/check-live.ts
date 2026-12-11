@@ -7,7 +7,7 @@
  *
  * Usage:
  *   npm run check:live
- *   npx tsx scripts/check-live.ts --url=https://store-metrics-9gi2txfab-fkretsion7-8338s-projects.vercel.app
+ *   npx tsx scripts/check-live.ts --url=https://store-metrics-mzneo1wam-fkretsion7-8338s-projects.vercel.app
  *   npx tsx scripts/check-live.ts --out=docs/live-results.json --delay-ms=6500
  */
 
@@ -22,7 +22,7 @@ import type { StreamEvent } from "../lib/stream-protocol";
 import { ACCEPTANCE_CASES } from "./acceptance-cases";
 import type { AcceptanceCase } from "./acceptance-cases";
 
-const DEFAULT_LIVE_URL = "https://store-metrics-9jzvfgjmv-fkretsion7-8338s-projects.vercel.app";
+const DEFAULT_LIVE_URL = "https://store-metrics-mzneo1wam-fkretsion7-8338s-projects.vercel.app";
 
 interface LiveCaseResult {
   id: string;
@@ -164,13 +164,20 @@ async function main() {
   const endpoint = normalizeEndpoint(baseUrl);
   const outPath = parseArg("--out=");
   const delayMs = Number(parseArg("--delay-ms=") ?? "6500");
+  const onlyArg = parseArg("--only=");
+  const onlySet = onlyArg
+    ? new Set(onlyArg.split(",").map((s) => s.trim().toUpperCase()).filter(Boolean))
+    : null;
+  const selectedCases = onlySet
+    ? ACCEPTANCE_CASES.filter((c) => onlySet.has(c.id.toUpperCase()))
+    : ACCEPTANCE_CASES;
 
-  console.log(`\nChecking live Vercel deployment: ${endpoint}\n`);
+  console.log(`\nChecking live Vercel deployment: ${endpoint} (${selectedCases.length} cases)\n`);
   const results: LiveCaseResult[] = [];
   let passed = 0;
 
-  for (let i = 0; i < ACCEPTANCE_CASES.length; i++) {
-    const testCase = ACCEPTANCE_CASES[i];
+  for (let i = 0; i < selectedCases.length; i++) {
+    const testCase = selectedCases[i];
     if (i > 0 && delayMs > 0) {
       await sleep(delayMs);
     }

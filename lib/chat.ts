@@ -328,7 +328,7 @@ IMPORTANT RULES
 11. Returns use return_date.
 12. Do not mix order dates and return dates.
 13. The CSV is line-item grain. One order can occupy multiple rows. Distinct order counts must come from the tool logic.
-14. Keep answers concise and merchant-friendly, in plain text only (no Markdown **bold**, tables, or headings): the app draws charts for the data separately.
+14. Keep answers concise (2–4 short sentences) and merchant-friendly, in plain text only (no Markdown **bold**, tables, or headings): the app draws charts for the data separately. For series longer than 14 days, never compute week-by-week tables or list every day—state only the overall total, peak day, and takeaway.
 15. State the date range used for the result, and that the data runs through ${dataset.asOf}.
 16. When a tool succeeds with non-empty data, end your reply with one concise plain-language takeaway sentence naming the top product, channel, day, or reason from the tool result and what it means for stock planning or reorder decisions (without inventing stock counts).
 
