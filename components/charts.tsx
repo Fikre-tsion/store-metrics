@@ -1,7 +1,8 @@
-import type { BarRow, ChartPayload, KpiItem, SeriesPoint, ValueFormat } from "@/lib/chart-data";
+import type { BarRow, ChartPayload, KpiItem, PairedBarRow, SeriesPoint, ValueFormat } from "@/lib/chart-data";
 
 type SeriesChartPayload = Extract<ChartPayload, { type: "line" | "bar" }>;
 type HBarChartPayload = Extract<ChartPayload, { type: "hbar" }>;
+type PairedBarChartPayload = Extract<ChartPayload, { type: "paired_bar" }>;
 type KpiChartPayload = Extract<ChartPayload, { type: "kpi" }>;
 
 // ---------------------------------------------------------------------------
@@ -254,6 +255,63 @@ function HBarChart({ chart }: { chart: HBarChartPayload }) {
   );
 }
 
+/** Side-by-side paired horizontal bars so sales and refunds share one dollar scale per product. */
+function PairedBarChart({ chart }: { chart: PairedBarChartPayload }) {
+  const rows: PairedBarRow[] = chart.rows;
+  const max = Math.max(0, ...rows.flatMap((r) => [r.primaryValue, r.secondaryValue]));
+  const barWidth = (value: number) => (max > 0 && value > 0 ? Math.max(2, (value / max) * 100) : 0);
+
+  return (
+    <div>
+      <div className="mb-3 flex flex-wrap gap-x-4 gap-y-1 text-xs text-zinc-600 dark:text-zinc-300">
+        <span className="inline-flex items-center gap-1.5">
+          <span className="inline-block h-2.5 w-2.5 rounded-sm bg-blue-600 dark:bg-blue-400" aria-hidden="true" />
+          {chart.primaryLabel}
+        </span>
+        <span className="inline-flex items-center gap-1.5">
+          <span className="inline-block h-2.5 w-2.5 rounded-sm bg-rose-500 dark:bg-rose-400" aria-hidden="true" />
+          {chart.secondaryLabel}
+        </span>
+      </div>
+
+      <ol className="space-y-4" aria-label={chart.title}>
+        {rows.map((row, i) => (
+          <li key={`${row.label}-${i}`}>
+            <div className="text-sm font-medium text-zinc-900 dark:text-zinc-100">{row.label}</div>
+            <div className="mt-1.5 space-y-1.5">
+              <div className="grid grid-cols-[3.5rem_1fr_auto] items-center gap-2 text-xs">
+                <span className="text-zinc-500 dark:text-zinc-400">Sales</span>
+                <div className="h-2 rounded-sm bg-zinc-100 dark:bg-zinc-800" aria-hidden="true">
+                  <div
+                    className="h-2 rounded-sm bg-blue-600 dark:bg-blue-400"
+                    style={{ width: `${barWidth(row.primaryValue)}%` }}
+                  />
+                </div>
+                <span className="tabular-nums font-medium text-zinc-900 dark:text-zinc-100">
+                  {formatValue(row.primaryValue, chart.valueFormat)}
+                </span>
+              </div>
+              <div className="grid grid-cols-[3.5rem_1fr_auto] items-center gap-2 text-xs">
+                <span className="text-zinc-500 dark:text-zinc-400">Returns</span>
+                <div className="h-2 rounded-sm bg-zinc-100 dark:bg-zinc-800" aria-hidden="true">
+                  <div
+                    className="h-2 rounded-sm bg-rose-500 dark:bg-rose-400"
+                    style={{ width: `${barWidth(row.secondaryValue)}%` }}
+                  />
+                </div>
+                <span className="tabular-nums font-medium text-zinc-900 dark:text-zinc-100">
+                  {formatValue(row.secondaryValue, chart.valueFormat)}
+                </span>
+              </div>
+            </div>
+            <p className="mt-1 text-xs text-zinc-500 dark:text-zinc-400">{row.detail}</p>
+          </li>
+        ))}
+      </ol>
+    </div>
+  );
+}
+
 // ---------------------------------------------------------------------------
 // KPI
 // ---------------------------------------------------------------------------
@@ -295,7 +353,10 @@ export function ChartCard({ chart }: { chart: ChartPayload }) {
       <header className="mb-3">
         <h3 className="text-sm font-semibold text-zinc-900 dark:text-zinc-100">{chart.title}</h3>
         <p className="text-xs text-zinc-500 dark:text-zinc-400">
-          {formatRange(chart.range)} · {BASIS_LABEL[chart.dateBasis]}
+          {formatRange(chart.range)} ·{" "}
+          {chart.type === "paired_bar"
+            ? "sales by order date · returns by return date"
+            : BASIS_LABEL[chart.dateBasis]}
         </p>
       </header>
 
@@ -317,6 +378,8 @@ export function ChartCard({ chart }: { chart: ChartPayload }) {
         <SeriesChart chart={chart} />
       ) : chart.type === "hbar" ? (
         <HBarChart chart={chart} />
+      ) : chart.type === "paired_bar" ? (
+        <PairedBarChart chart={chart} />
       ) : (
         <KpiGrid chart={chart} />
       )}

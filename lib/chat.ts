@@ -310,8 +310,9 @@ FILTERS & TOOL SELECTION
   * averageOrderValue: average order value KPIs
   * topProductsByRevenue: best sellers / top products (supports limit, channel, category)
   * returnsByProduct: returns, refunds, or return rate (pass groupBy: "reason" for top return reasons)
+  * productSalesAndReturns: reorder view / side-by-side comparison of gross product sales and returns/refunds in one bar chart (supports limit, channel, category). Use when the merchant asks for a reorder view, Black Friday reorder check, side-by-side product sales vs. returns, or which products are really selling net of returns.
   * repeatCustomers: repeat customers/buyers, multi-order customers, repeat share, or repeat growth (pass view: "trend" for growth over time, "summary" for share/counts)
-- For combined questions (e.g. sales and returns together), call both tools in the same round.
+- For general combined category questions (e.g. "sales and returns on jackets last week"), call both salesByDay and returnsByProduct in the same round. Only use productSalesAndReturns when asked for a reorder view, net selling after returns, or side-by-side per-product sales vs. returns.
 
 IMPORTANT RULES
 

@@ -41,6 +41,13 @@ export interface BarRow {
   detail: string;
 }
 
+export interface PairedBarRow {
+  label: string;
+  primaryValue: number;
+  secondaryValue: number;
+  detail: string;
+}
+
 export interface KpiItem {
   label: string;
   value: number | null;
@@ -51,6 +58,7 @@ export type ChartPayload =
   | (ChartBase & { type: "line"; points: SeriesPoint[] })
   | (ChartBase & { type: "bar"; points: SeriesPoint[] })
   | (ChartBase & { type: "hbar"; rows: BarRow[] })
+  | (ChartBase & { type: "paired_bar"; primaryLabel: string; secondaryLabel: string; rows: PairedBarRow[] })
   | (ChartBase & { type: "kpi"; items: KpiItem[] });
 
 function isRecord(value: unknown): value is Record<string, unknown> {
@@ -67,6 +75,10 @@ function plural(n: number, one: string, many: string): string {
 
 function usd(value: number): string {
   return `$${value.toFixed(2)}`;
+}
+
+function signedUsd(value: number): string {
+  return value < 0 ? `-$${Math.abs(value).toFixed(2)}` : usd(value);
 }
 
 /** Returns null when the data does not have the expected shape. */
@@ -271,6 +283,46 @@ export function buildChartPayload(accepted: AcceptedToolResult, id: string): Cha
         emptyMessage: empty
           ? "No orders matched in this period. The period is covered by the dataset."
           : null,
+        rows,
+      };
+    }
+
+    case "productSalesAndReturns": {
+      if (!Array.isArray(data)) return null;
+      const rows: PairedBarRow[] = [];
+      for (const row of data) {
+        if (
+          !isRecord(row) ||
+          !isStr(row.productTitle) ||
+          !isNum(row.sales) ||
+          !isNum(row.refundAmount) ||
+          !isNum(row.unitsSold) ||
+          !isNum(row.returnedLineItems) ||
+          !isNum(row.netSales)
+        ) {
+          return null;
+        }
+        rows.push({
+          label: row.productTitle,
+          primaryValue: row.sales,
+          secondaryValue: row.refundAmount,
+          detail:
+            `Net ${signedUsd(row.netSales)} · ${plural(row.unitsSold, "unit sold", "units sold")} · ` +
+            plural(row.returnedLineItems, "return", "returns"),
+        });
+      }
+      return {
+        ...base,
+        type: "paired_bar",
+        title: "Product sales vs. returns (reorder view)",
+        primaryLabel: "Sales (order date)",
+        secondaryLabel: "Returns (return date)",
+        valueFormat: "currency",
+        empty: rows.length === 0,
+        emptyMessage:
+          rows.length === 0
+            ? "No product sales or returns were recorded in this period. The period is covered by the dataset."
+            : null,
         rows,
       };
     }

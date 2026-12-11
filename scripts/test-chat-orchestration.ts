@@ -253,7 +253,7 @@ async function main(): Promise<void> {
 
   // ---- the request sent to OpenRouter ------------------------------------
 
-  await test("the serialized request is a streaming tool-calling request for all seven metrics, without strict", async () => {
+  await test("the serialized request is a streaming tool-calling request for all eight metrics, without strict", async () => {
     const { up, response } = await chat("hello there", [() => sse([text("hi"), finish("stop")])]);
     await collect(response);
     const body = up.sent[0];
@@ -265,6 +265,7 @@ async function main(): Promise<void> {
     assert.deepEqual(names, [
       "averageOrderValue",
       "ordersByDay",
+      "productSalesAndReturns",
       "repeatCustomers",
       "returnsByProduct",
       "salesByChannel",

@@ -38,6 +38,7 @@ import {
 import {
   AVERAGE_ORDER_VALUE_TOOL,
   ORDERS_BY_DAY_TOOL,
+  PRODUCT_SALES_AND_RETURNS_TOOL,
   REPEAT_CUSTOMERS_TOOL,
   RETURNS_BY_PRODUCT_TOOL,
   SALES_BY_CHANNEL_TOOL,
@@ -49,6 +50,7 @@ import {
   findUnsupportedMetric,
   openRouterTools,
   toolRegistry,
+  type ProductSalesAndReturnsRow,
   type ToolResult,
 } from "../lib/tools";
 
@@ -166,10 +168,11 @@ const cents = (n: number): number => Math.round(n * 100);
 // ---------------------------------------------------------------------------
 section("A. Tool definitions and strict schemas");
 
-test("all seven required tools exist, in order", () => {
+test("all eight required tools exist, in order", () => {
   assert.deepEqual([...TOOL_NAMES], [
     "averageOrderValue",
     "ordersByDay",
+    "productSalesAndReturns",
     "repeatCustomers",
     "returnsByProduct",
     "salesByChannel",
@@ -178,6 +181,7 @@ test("all seven required tools exist, in order", () => {
   ]);
   assert.equal(AVERAGE_ORDER_VALUE_TOOL, "averageOrderValue");
   assert.equal(ORDERS_BY_DAY_TOOL, "ordersByDay");
+  assert.equal(PRODUCT_SALES_AND_RETURNS_TOOL, "productSalesAndReturns");
   assert.equal(REPEAT_CUSTOMERS_TOOL, "repeatCustomers");
   assert.equal(RETURNS_BY_PRODUCT_TOOL, "returnsByProduct");
   assert.equal(SALES_BY_CHANNEL_TOOL, "salesByChannel");
@@ -185,9 +189,9 @@ test("all seven required tools exist, in order", () => {
   assert.equal(TOP_PRODUCTS_BY_REVENUE_TOOL, "topProductsByRevenue");
 });
 
-test("registry and openRouterTools contain exactly those seven names", () => {
+test("registry and openRouterTools contain exactly those eight names", () => {
   assert.deepEqual(Object.keys(toolRegistry).sort(), [...TOOL_NAMES].sort());
-  assert.equal(openRouterTools.length, 7);
+  assert.equal(openRouterTools.length, 8);
   assert.deepEqual(openRouterTools.map((t) => t.function.name), [...TOOL_NAMES]);
 });
 
@@ -215,7 +219,7 @@ test("strict mode: every property is required and every optional one is nullable
 test("range/filter properties are shared; specialized tools add limit, groupBy, or view", () => {
   for (const tool of openRouterTools) {
     const keys = Object.keys(tool.function.parameters.properties).sort();
-    if (tool.function.name === "topProductsByRevenue") {
+    if (tool.function.name === "topProductsByRevenue" || tool.function.name === "productSalesAndReturns") {
       assert.deepEqual(keys, ["category", "channel", "end", "limit", "preset", "start"]);
     } else if (tool.function.name === "returnsByProduct") {
       assert.deepEqual(keys, ["category", "channel", "end", "groupBy", "preset", "start"]);
@@ -255,7 +259,7 @@ test("definitions are frozen and survive JSON round-trip", () => {
 
 test("returnsByProduct describes return_date; the others describe order date", () => {
   assert.match(toolRegistry.returnsByProduct.definition.function.description, /return date/i);
-  for (const name of ["averageOrderValue", "ordersByDay", "repeatCustomers", "salesByChannel", "salesByDay", "topProductsByRevenue"] as const) {
+  for (const name of ["averageOrderValue", "ordersByDay", "productSalesAndReturns", "repeatCustomers", "salesByChannel", "salesByDay", "topProductsByRevenue"] as const) {
     assert.match(toolRegistry[name].definition.function.description, /order date/i, name);
   }
 });
@@ -526,6 +530,7 @@ test("the unsupported-metric message lists the supported metrics and invents not
   for (const phrase of [
     "average order value",
     "orders by day",
+    "product sales and returns",
     "repeat customers",
     "returns by product",
     "sales by channel",
@@ -1030,6 +1035,36 @@ realTest("lenient mode applies defaultRange and normalizes snake_case presets", 
   assert.deepEqual(
     (winterJackets.data as ReturnType<typeof returnsByProduct>).map((p) => p.productTitle),
     ["Alpine Down Parka", "Northridge Insulated Jacket"],
+  );
+});
+
+realTest("real CSV: productSalesAndReturns joins sales and returns per product for lastWeek and allTime", async (loader) => {
+  const lastWeek = expectSuccess(
+    await executeTool("productSalesAndReturns", { preset: "lastWeek" }, { loader, today: FIXED_TODAY }),
+  );
+  const rows = lastWeek.data as ProductSalesAndReturnsRow[];
+  assert.equal(rows[0]?.productTitle, "Alpine Down Parka");
+  assert.equal(rows[0]?.sales, 197.1);
+  assert.equal(rows[0]?.refundAmount, 657);
+  assert.equal(rows[0]?.returnedLineItems, 3);
+  assert.equal(rows[0]?.netSales, -459.9);
+  assert.equal(rows[1]?.productTitle, "Northridge Insulated Jacket");
+  assert.equal(rows[1]?.sales, 159);
+  assert.equal(rows[1]?.refundAmount, 135.15);
+  assert.equal(rows[1]?.netSales, 23.85);
+
+  const all = expectSuccess(
+    await executeTool("productSalesAndReturns", { preset: "allTime", limit: 3 }, { loader, today: "2025-10-27" }),
+  );
+  const top3 = all.data as ProductSalesAndReturnsRow[];
+  assert.equal(top3.length, 3);
+  assert.deepEqual(
+    top3.map((r) => [r.productTitle, r.sales, r.refundAmount, r.netSales]),
+    [
+      ["Alpine Down Parka", 854.1, 657, 197.1],
+      ["Northridge Insulated Jacket", 596.25, 263.94, 332.31],
+      ["Selvedge Slim Jeans", 436.6, 0, 436.6],
+    ],
   );
 });
 

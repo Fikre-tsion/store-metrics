@@ -1,9 +1,29 @@
 # Live Acceptance Verification (`AQ-01`–`AQ-20`)
 
-- **Public Permanent Vercel Preview URL (`dpl_Evf24yfrW8pkt9B9psnS1BFyAosx`):** https://store-metrics-mzneo1wam-fkretsion7-8338s-projects.vercel.app
+- **Latest Public Permanent Vercel Preview URL (`dpl_9niMWqJ3UGH9TZaD5yLsY1vKPXxG`):** https://store-metrics-4nlon77n2-fkretsion7-8338s-projects.vercel.app
+- **Previous 20/20 Live Sweep URL (`dpl_Evf24yfrW8pkt9B9psnS1BFyAosx`):** https://store-metrics-mzneo1wam-fkretsion7-8338s-projects.vercel.app
 - **Automated Live Verification Script:** `npm run check:live` ([`scripts/check-live.ts`](../scripts/check-live.ts), sharing `ACCEPTANCE_CASES` from [`scripts/acceptance-cases.ts`](../scripts/acceptance-cases.ts))
-- **Deterministic Offline Acceptance Suite (`npm run test:acceptance`):** **20 / 20 passed**
+- **Daily Scheduled Check:** [`.github/workflows/check-live.yml`](../.github/workflows/check-live.yml) runs `npm run check:live -- --out=docs/live-results.json` once a day at `06:00 UTC`
+- **Deterministic Offline Acceptance Suite (`npm run test:acceptance`):** **20 / 20 passed** (295 total tests across all 7 suites)
 - **Live OpenRouter Model (`OPENROUTER_MODEL`):** `nvidia/nemotron-3-ultra-550b-a55b:free` (through `/api/chat` on Vercel Preview)
+
+## Latest Deployment & Reorder View Verification (`dpl_9niMWqJ3UGH9TZaD5yLsY1vKPXxG`)
+
+- **`GET /`:** `200 OK` publicly without login (`Store Metrics` renders cleanly).
+- **`POST /api/chat` pre-model check (`AQ-20`):** **PASS** (`1737ms total`) against `https://store-metrics-4nlon77n2-fkretsion7-8338s-projects.vercel.app/api/chat`.
+- **Live OpenRouter daily limit note (`2026-12-11` UTC):** After deploying `dpl_9niMWqJ3UGH9TZaD5yLsY1vKPXxG`, sending a live LLM chat query hit OpenRouter's free-tier daily cap (`429 Rate limit exceeded: free-models-per-day`, 50 `:free` requests/UTC day) because today's 20-question live sweep already consumed the majority of today's free quota. The new tool and `paired_bar` chart flow are fully verified offline via `npm test` (including `test:tools`, `test:coverage`, and end-to-end streaming in `test:frontend`).
+
+## Reorder Comparison View (`productSalesAndReturns`)
+
+[`lib/tools.ts`](../lib/tools.ts) joins `topProductsByRevenue` (filtered by `order_date`) and `returnsByProduct` (filtered by `return_date`) per product into one `paired_bar` chart (`lib/chart-data.ts` + `components/charts.tsx`), letting merchants weigh gross demand against returns before Black Friday reorders:
+
+| Period | Product | Gross Sales (`order_date`) | Refunds (`return_date`) | Net Sales | Reorder Story |
+|---|---|---|---|---|---|
+| `lastWeek` (`Oct 20–26`) | `Alpine Down Parka` (`P-1001`) | `$197.10` (`1` unit) | `$657.00` (`3` returned items) | `-$459.90` | Top weekly seller loses money net of returns — inspect sizing/fit before reordering. |
+| `lastWeek` (`Oct 20–26`) | `Northridge Insulated Jacket` (`P-1002`) | `$159.00` (`1` unit) | `$135.15` (`1` returned item) | `$23.85` | Returns offset most of the week's gross jacket revenue. |
+| `allTime` (`May 1–Oct 27`) | `Alpine Down Parka` (`P-1001`) | `$854.10` | `$657.00` (`3` returns) | `$197.10` | Highest gross revenue, yet ranks behind Selvedge Slim Jeans and Northridge on net revenue. |
+| `allTime` (`May 1–Oct 27`) | `Northridge Insulated Jacket` (`P-1002`) | `$596.25` | `$263.94` (`2` returns) | `$332.31` | Stronger net retention than Alpine Down Parka despite lower gross sales. |
+| `allTime` (`May 1–Oct 27`) | `Selvedge Slim Jeans` (`P-1003`) | `$436.60` | `$0.00` (`0` returns) | `$436.60` | Highest net performer after returns across the full dataset window. |
 
 ## Live Coverage Summary
 

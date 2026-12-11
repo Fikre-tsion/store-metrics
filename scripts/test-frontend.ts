@@ -225,6 +225,20 @@ async function main(): Promise<void> {
 
     const ch = render(await chartFor("salesByChannel", { preset: "allTime", channel: "Point of Sale, Online Store" }));
     assert.ok(ch.includes("Online Store") && ch.includes("Point of Sale"));
+
+    const reorder = render(await chartFor("productSalesAndReturns", LAST_WEEK));
+    for (const expected of [
+      "Product sales vs. returns (reorder view)",
+      "Sales (order date)",
+      "Returns (return date)",
+      "Alpine Down Parka",
+      "$197.10",
+      "$657.00",
+      "Net -$459.90",
+    ]) {
+      assert.ok(reorder.includes(expected), `missing: ${expected}`);
+    }
+    assert.equal(reorder.includes("NaN") || reorder.includes("Infinity"), false);
   });
 
   await test("a covered period with no activity shows the empty message and no chart", async () => {
@@ -477,6 +491,52 @@ async function main(): Promise<void> {
     assert.equal(order[order.length - 1], "done");
     assert.ok(order.indexOf("data") < order.indexOf("text"));
     assert.ok(render(state.charts[0]).includes("$135.88"));
+  });
+
+  await test("end to end: productSalesAndReturns streams paired_bar chart with Alpine Down Parka reorder metrics", async () => {
+    let round = 0;
+    const fakeOpenRouter = (async () =>
+      round++ === 0
+        ? sseResponse([
+            sseLine({ choices: [{ delta: { tool_calls: [{ index: 0, id: "r1", type: "function", function: { name: "productSalesAndReturns", arguments: '{"preset":"lastWeek"}' } }] } }] }),
+            sseLine({ choices: [{ delta: {}, finish_reason: "tool_calls" }] }),
+          ])
+        : sseResponse([
+            sseLine({ choices: [{ delta: { content: "Alpine Down Parka led last week's sales at $197.10 but recorded $657.00 in returns (3 returned line items, net -$459.90). Pause restocking Alpine Down Parka until return reasons are reviewed." } }] }),
+            sseLine({ choices: [{ delta: {}, finish_reason: "stop" }] }),
+            "data: [DONE]\n\n",
+          ])) as typeof fetch;
+
+    let state = message("assistant", "", "streaming");
+    await streamChat({
+      messages: [{ role: "user", content: "Compare product sales and returns side by side last week" }],
+      onEvent: (event) => {
+        state = applyStreamEvent(state, event);
+      },
+      fetchImpl: (async (_url: unknown, init: RequestInit) =>
+        handleChatRequest(
+          new Request("http://localhost/api/chat", { method: "POST", body: init.body as string, signal: init.signal ?? undefined }),
+          { env: { OPENROUTER_API_KEY: "key", OPENROUTER_MODEL: "model" }, fetch: fakeOpenRouter },
+        )) as typeof fetch,
+    });
+
+    assert.equal(state.status, "done");
+    assert.equal(state.charts.length, 1);
+    assert.equal(state.charts[0].type, "paired_bar");
+    const html = render(state.charts[0]);
+    for (const expected of [
+      "Product sales vs. returns (reorder view)",
+      "Alpine Down Parka",
+      "$197.10",
+      "$657.00",
+      "Net -$459.90",
+      "Northridge Insulated Jacket",
+      "$159.00",
+      "$135.15",
+      "Net $23.85",
+    ]) {
+      assert.ok(html.includes(expected), `missing from e2e paired_bar HTML: ${expected}`);
+    }
   });
 
   await test("end to end: a server-side failure reaches the client as a coded error state", async () => {

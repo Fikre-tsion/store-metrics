@@ -7,7 +7,7 @@
  *
  * Usage:
  *   npm run check:live
- *   npx tsx scripts/check-live.ts --url=https://store-metrics-mzneo1wam-fkretsion7-8338s-projects.vercel.app
+ *   npx tsx scripts/check-live.ts --url=https://store-metrics-4nlon77n2-fkretsion7-8338s-projects.vercel.app
  *   npx tsx scripts/check-live.ts --out=docs/live-results.json --delay-ms=6500
  */
 
@@ -22,7 +22,7 @@ import type { StreamEvent } from "../lib/stream-protocol";
 import { ACCEPTANCE_CASES } from "./acceptance-cases";
 import type { AcceptanceCase } from "./acceptance-cases";
 
-const DEFAULT_LIVE_URL = "https://store-metrics-mzneo1wam-fkretsion7-8338s-projects.vercel.app";
+const DEFAULT_LIVE_URL = "https://store-metrics-4nlon77n2-fkretsion7-8338s-projects.vercel.app";
 
 interface LiveCaseResult {
   id: string;

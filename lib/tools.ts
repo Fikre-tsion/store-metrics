@@ -29,7 +29,14 @@ import {
   salesByDay,
   topProductsByRevenue,
 } from "./metrics";
-import type { DateRange, MetricFilter, ParseResult, RangePreset } from "./metrics";
+import type {
+  DateRange,
+  MetricFilter,
+  ParseResult,
+  ProductReturns,
+  ProductRevenue,
+  RangePreset,
+} from "./metrics";
 import { DEFAULT_COVERAGE_START, DEFAULT_DATASET_AS_OF } from "./dataset";
 
 // ---------------------------------------------------------------------------
@@ -39,6 +46,7 @@ import { DEFAULT_COVERAGE_START, DEFAULT_DATASET_AS_OF } from "./dataset";
 export const TOOL_NAMES = [
   "averageOrderValue",
   "ordersByDay",
+  "productSalesAndReturns",
   "repeatCustomers",
   "returnsByProduct",
   "salesByChannel",
@@ -51,6 +59,7 @@ export type ToolName = (typeof TOOL_NAMES)[number];
 /** Individual names, for callers that import them one by one. */
 export const AVERAGE_ORDER_VALUE_TOOL = "averageOrderValue" as const;
 export const ORDERS_BY_DAY_TOOL = "ordersByDay" as const;
+export const PRODUCT_SALES_AND_RETURNS_TOOL = "productSalesAndReturns" as const;
 export const REPEAT_CUSTOMERS_TOOL = "repeatCustomers" as const;
 export const RETURNS_BY_PRODUCT_TOOL = "returnsByProduct" as const;
 export const SALES_BY_CHANNEL_TOOL = "salesByChannel" as const;
@@ -99,10 +108,24 @@ export interface ToolError {
   };
 }
 
+export interface ProductSalesAndReturnsRow {
+  rank: number;
+  productId: string;
+  productTitle: string;
+  sales: number;
+  unitsSold: number;
+  orderCount: number;
+  refundAmount: number;
+  returnedLineItems: number;
+  unitsOnReturnedLines: number;
+  netSales: number;
+}
+
 /** What each tool returns, taken from the real metric functions. */
 export interface ToolDataByName {
   averageOrderValue: ReturnType<typeof averageOrderValue>;
   ordersByDay: ReturnType<typeof ordersByDay>;
+  productSalesAndReturns: ProductSalesAndReturnsRow[];
   repeatCustomers: ReturnType<typeof repeatCustomers>;
   returnsByProduct: ReturnType<typeof returnsByProduct> | ReturnType<typeof returnsByReason>;
   salesByChannel: ReturnType<typeof salesByChannel>;
@@ -267,6 +290,69 @@ interface ToolSpec<N extends ToolName> {
 
 type Registry = { readonly [N in ToolName]: ToolSpec<N> };
 
+const roundMoney = (value: number): number => Math.round(value * 100) / 100;
+
+/**
+ * Joins topProductsByRevenue (by order_date) and returnsByProduct (by return_date)
+ * per product so reorder decisions weigh gross revenue alongside refunds.
+ */
+function joinProductSalesAndReturns(
+  lines: ParseResult["lines"],
+  range: DateRange,
+  limit: number,
+  filter: MetricFilter,
+): ProductSalesAndReturnsRow[] {
+  const sold: ProductRevenue[] = topProductsByRevenue(lines, range, MAX_TOP_PRODUCTS_LIMIT, filter);
+  const returned: ProductReturns[] = returnsByProduct(lines, range, filter);
+  const byProduct = new Map<string, Omit<ProductSalesAndReturnsRow, "rank">>();
+
+  for (const item of sold) {
+    byProduct.set(item.productId, {
+      productId: item.productId,
+      productTitle: item.productTitle,
+      sales: item.revenue,
+      unitsSold: item.unitsSold,
+      orderCount: item.orderCount,
+      refundAmount: 0,
+      returnedLineItems: 0,
+      unitsOnReturnedLines: 0,
+      netSales: item.revenue,
+    });
+  }
+
+  for (const ret of returned) {
+    const existing = byProduct.get(ret.productId);
+    if (existing) {
+      existing.refundAmount = ret.refundAmount;
+      existing.returnedLineItems = ret.returnedLineItems;
+      existing.unitsOnReturnedLines = ret.unitsOnReturnedLines;
+      existing.netSales = roundMoney(existing.sales - ret.refundAmount);
+    } else {
+      byProduct.set(ret.productId, {
+        productId: ret.productId,
+        productTitle: ret.productTitle,
+        sales: 0,
+        unitsSold: 0,
+        orderCount: 0,
+        refundAmount: ret.refundAmount,
+        returnedLineItems: ret.returnedLineItems,
+        unitsOnReturnedLines: ret.unitsOnReturnedLines,
+        netSales: roundMoney(-ret.refundAmount),
+      });
+    }
+  }
+
+  return [...byProduct.values()]
+    .sort(
+      (a, b) =>
+        b.sales - a.sales ||
+        b.refundAmount - a.refundAmount ||
+        a.productId.localeCompare(b.productId),
+    )
+    .slice(0, limit)
+    .map((row, index) => ({ rank: index + 1, ...row }));
+}
+
 const specs: Registry = {
   averageOrderValue: {
     name: "averageOrderValue",
@@ -290,6 +376,20 @@ const specs: Registry = {
         "Every day in the range is returned, with 0 for days without orders.",
     ),
     run: (lines, range, opts) => ordersByDay(lines, range, opts.filter),
+  },
+
+  productSalesAndReturns: {
+    name: "productSalesAndReturns",
+    dateBasis: "order_date",
+    allowsLimit: true,
+    definition: defineTool(
+      "productSalesAndReturns",
+      "Reorder comparison view putting each product's gross sales (filtered by order date) and refunds/returns " +
+        "(filtered by return date) side by side in one chart to assess net demand before reordering.",
+      { limit: LIMIT_PROPERTY },
+    ),
+    run: (lines, range, opts) =>
+      joinProductSalesAndReturns(lines, range, opts.limit, opts.filter),
   },
 
   repeatCustomers: {
@@ -483,7 +583,7 @@ export function findUnsupportedMetric(text: string): UnsupportedMetric | null {
         label: u.label,
         message:
           `${u.label} is not available: the store order data has no fields to calculate it. ` +
-          "Supported metrics are average order value, orders by day, repeat customers, returns by product, sales by channel, sales by day and top products by revenue.",
+          "Supported metrics are average order value, orders by day, product sales and returns, repeat customers, returns by product, sales by channel, sales by day and top products by revenue.",
       };
     }
   }

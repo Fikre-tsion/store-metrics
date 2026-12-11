@@ -2,20 +2,21 @@
 
 A zero-cost analytics assistant for a Shopify **Store Order History** export (May to October 2025). A merchant asks a question in plain language and gets an answer plus a chart. Built with Next.js, React, TypeScript, OpenRouter and a CSV file. There is no database and there are no paid services.
 
-- **Live Vercel Preview (public permanent link):** https://store-metrics-mzneo1wam-fkretsion7-8338s-projects.vercel.app
+- **Live Vercel Preview (public permanent link):** https://store-metrics-4nlon77n2-fkretsion7-8338s-projects.vercel.app
 - **Live Acceptance Report (`AQ-01`–`AQ-20`, 20/20 verified live):** [docs/acceptance-live.md](./docs/acceptance-live.md)
+- **Scheduled Live Monitoring:** [`.github/workflows/check-live.yml`](./.github/workflows/check-live.yml) runs `npm run check:live -- --out=docs/live-results.json` daily against the live Preview URL
 
 ![Winter jacket returns chart on live Vercel Preview](./docs/winter-jacket-returns.png)
 
 ## 1. What it does
 
 - Chat interface with streaming answers, charts, stop, retry and clear.
-- The language model never does the maths. It chooses from seven tools, and the tools calculate deterministically from the CSV.
+- The language model never does the maths. It chooses from eight tools, and the tools calculate deterministically from the CSV.
 - Every result is checked against the dataset's coverage before the model or the browser sees it, so a period the data knows nothing about is never reported as zero.
 
 ## 2. Supported metrics
 
-Seven metrics are supported (with optional `channel` and `category` filters). Unsupported questions (ROAS, ad spend, CAC, CLV, profit/margin, inventory/stock levels, and attribution) are refused.
+Eight metrics are supported (with optional `channel` and `category` filters). Unsupported questions (ROAS, ad spend, CAC, CLV, profit/margin, inventory/stock levels, and attribution) are refused.
 
 | Metric | Date column | Chart |
 |---|---|---|
@@ -24,6 +25,7 @@ Seven metrics are supported (with optional `channel` and `category` filters). Un
 | `ordersByDay` | `order_date` | Column chart |
 | `averageOrderValue` | `order_date` | KPI cards |
 | `topProductsByRevenue` | `order_date` | Horizontal bars |
+| `productSalesAndReturns` | `order_date` (sales) & `return_date` (refunds) | Paired side-by-side bars (reorder view) |
 | `repeatCustomers` | `order_date` | Column or horizontal bars |
 | `returnsByProduct` | `return_date` | Horizontal bars (product or return reason) |
 
@@ -108,14 +110,16 @@ Each suite can also be run on its own:
 | Command | Covers | Expected |
 |---|---|---|
 | `npm run test:metrics` | metric calculations, dates, CSV parsing | 42 passed |
-| `npm run test:tools` | tool layer and real-CSV golden values | 129 passed |
+| `npm run test:tools` | tool layer and real-CSV golden values | 130 passed |
 | `npm run test:chat-route` | chat request handling, unsupported-metric reply, event-stream shape | 13 passed |
-| `npm run test:coverage` | reference date, coverage guard, chart data, stream protocol | 26 passed |
+| `npm run test:coverage` | reference date, coverage guard, chart data, stream protocol | 27 passed |
 | `npm run test:chat` | tool-calling loop, streaming, limits, timeouts, failures, route guard, config placeholders | 35 passed |
-| `npm run test:frontend` | page and chart rendering, stream client, message state, browser-bundle safety, end to end | 27 passed |
+| `npm run test:frontend` | page and chart rendering, stream client, message state, browser-bundle safety, end to end | 28 passed |
 | `npm run test:acceptance` | all 20 acceptance questions (AQ-01 to AQ-20) end to end | 20 passed |
 
-That is 292 tests in total. No test calls OpenRouter or spends credits: the model is faked. The golden values for October 20 to 26, 2025 are sales $543.50, 4 orders, AOV $135.88, P-1001 returns $657 over 3 returned line items, and P-1002 returns $135.15 over 1.
+That is 295 tests in total. No test calls OpenRouter or spends credits: the model is faked. The golden values for October 20 to 26, 2025 are sales $543.50, 4 orders, AOV $135.88, P-1001 returns $657 over 3 returned line items, and P-1002 returns $135.15 over 1.
+
+**Daily Live Monitoring (`.github/workflows/check-live.yml`):** A scheduled GitHub Action runs once per day at `06:00 UTC` (or on `workflow_dispatch`), executes `npm run check:live -- --out=docs/live-results.json` (36 OpenRouter calls, inside the 50/day `:free` limit), uploads the JSON artifact, updates `docs/live-results.json` if changed, and fails the job if any case flips to `FAIL`. Store `OPENROUTER_API_KEY` as a repository secret and optionally override `LIVE_URL` via a repository variable.
 
 **Not covered by automated tests:** clicking, typing, Enter to send, Stop, Try again, scrolling and the mobile layout (they need a real browser), and the behavior of your chosen free OpenRouter model. Check those by hand with `npm run dev`.
 
@@ -157,7 +161,7 @@ Normal HTTP status with `{ "error": { "code": "...", "message": "..." } }`.
 
 A stream that ends with neither `done` nor `error` was cut off. The client treats that as a failure. Types: `lib/stream-protocol.ts`.
 
-Chart payload (`lib/chart-data.ts`): `id`, `tool`, `title`, `range`, `requestedRange`, `dateBasis`, `coverage` (`full` or `partial`), `empty`, `emptyMessage`, `valueFormat`, plus one of `type: "line" | "bar"` with `points: [{x, y}]`, `type: "hbar"` with `rows: [{label, value, detail}]`, or `type: "kpi"` with `items: [{label, value, format}]`. Payloads come only from successful, coverage-checked tool results.
+Chart payload (`lib/chart-data.ts`): `id`, `tool`, `title`, `range`, `requestedRange`, `dateBasis`, `coverage` (`full` or `partial`), `empty`, `emptyMessage`, `valueFormat`, plus one of `type: "line" | "bar"` with `points: [{x, y}]`, `type: "hbar"` with `rows: [{label, value, detail}]`, `type: "paired_bar"` with `primaryLabel`, `secondaryLabel`, and `rows: [{label, primaryValue, secondaryValue, detail}]`, or `type: "kpi"` with `items: [{label, value, format}]`. Payloads come only from successful, coverage-checked tool results.
 
 Limits per request: 5 model rounds, 6 tool calls per round, 12 in total, 40 KB per tool result, a 30 second connection and idle timeout, and a 55 second overall ceiling.
 

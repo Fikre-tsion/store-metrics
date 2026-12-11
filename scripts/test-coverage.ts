@@ -278,6 +278,17 @@ async function main(): Promise<void> {
     assert.equal(payload.dateBasis, "return_date");
   });
 
+  await test("reorder chart: productSalesAndReturns builds paired bars with negative net on Parka last week", async () => {
+    const payload = await chart("productSalesAndReturns", LAST_WEEK);
+    assert.equal(payload.type, "paired_bar");
+    if (payload.type !== "paired_bar") return;
+    assert.equal(payload.rows[0]?.label, "Alpine Down Parka");
+    assert.equal(payload.rows[0]?.primaryValue, 197.1);
+    assert.equal(payload.rows[0]?.secondaryValue, 657);
+    assert.ok(payload.rows[0]?.detail.includes("Net -$459.90"));
+    assert.ok(payload.rows[0]?.detail.includes("3 returns"));
+  });
+
   await test("covered-but-empty returns chart is flagged empty with a clear message", async () => {
     const payload = await chart("returnsByProduct", { preset: null, start: "2025-09-01", end: "2025-09-07" });
     assert.equal(payload.empty, true);
@@ -316,6 +327,7 @@ async function main(): Promise<void> {
       ["ordersByDay", [{ date: "bad", orders: 1 }]],
       ["topProductsByRevenue", [{ productTitle: "", revenue: 1, unitsSold: 1, orderCount: 1 }]],
       ["returnsByProduct", [{ productTitle: "A", refundAmount: "1", returnedLineItems: 1 }]],
+      ["productSalesAndReturns", [{ productTitle: "A", sales: "bad", refundAmount: 1, unitsSold: 1, returnedLineItems: 1, netSales: 0 }]],
       ["averageOrderValue", { totalSales: 1, orderCount: 1, averageOrderValue: "2" }],
     ];
     for (const [tool, data] of bad) {
