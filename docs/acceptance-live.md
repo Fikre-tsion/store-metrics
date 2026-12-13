@@ -76,4 +76,4 @@ Prompt: `How do POS sales compare to online store sales?`
 
 ## Notes on Free-Tier Latency
 - `AQ-02`, `AQ-08`, `AQ-09`, `AQ-10`, `AQ-14`, `AQ-17`, and `AQ-19` generated their live charts under `5.0s` (`3.75s–4.72s`) on `nvidia/nemotron-3-ultra-550b-a55b:free`, while remaining LLM queries took `5.12s–16.41s` due to upstream `:free` reasoning latency; locally, all 20 deterministic tool+chart computations finish in `<= 95ms`.
-- OpenRouter accounts without credits allow 50 `:free` model requests per UTC day (`free-models-per-day`); a full `npm run check:live` sweep consumes 36 OpenRouter requests (18 LLM cases × 2 rounds).
+- OpenRouter accounts without credits allow 50 `:free` model requests per UTC day (`free-models-per-day`); a full `npm run check:live` sweep normally consumes 36 OpenRouter requests (18 LLM cases × 2 rounds), with one additional request possible for each transient timeout retry.

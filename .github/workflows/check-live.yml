@@ -2,7 +2,7 @@ name: Daily Live Acceptance Check
 
 on:
   schedule:
-    # Runs once a day at 06:00 UTC (36 OpenRouter requests max, inside the 50/day free cap)
+    # Runs once a day at 06:00 UTC (36 OpenRouter requests normally; transient timeout retries may add requests)
     - cron: "0 6 * * *"
   workflow_dispatch:
     inputs:
