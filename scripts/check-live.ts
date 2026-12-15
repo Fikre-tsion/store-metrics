@@ -13,6 +13,8 @@
 
 import assert from "node:assert/strict";
 import { writeFileSync } from "node:fs";
+import { resolve } from "node:path";
+import { pathToFileURL } from "node:url";
 import { createElement } from "react";
 import { renderToStaticMarkup } from "react-dom/server";
 import { ChartCard } from "../components/charts";
@@ -49,12 +51,16 @@ function normalizeEndpoint(baseUrl: string): string {
   return trimmed.endsWith("/api/chat") ? trimmed : `${trimmed}/api/chat`;
 }
 
-async function runLiveCase(endpoint: string, testCase: AcceptanceCase): Promise<LiveCaseResult> {
-  const started = performance.now();
+async function runLiveCaseAttempt(
+  endpoint: string,
+  testCase: AcceptanceCase,
+  started: number,
+  fetchImpl: typeof fetch,
+): Promise<LiveCaseResult> {
   let response: Response | null = null;
 
   for (let attempt = 0; attempt < 3; attempt++) {
-    response = await fetch(endpoint, {
+    response = await fetchImpl(endpoint, {
       method: "POST",
       headers: { "Content-Type": "application/json" },
       body: JSON.stringify({ messages: [{ role: "user", content: testCase.question }] }),
@@ -159,6 +165,25 @@ async function runLiveCase(endpoint: string, testCase: AcceptanceCase): Promise<
   }
 }
 
+export async function runLiveCase(
+  endpoint: string,
+  testCase: AcceptanceCase,
+  fetchImpl: typeof fetch = fetch,
+): Promise<LiveCaseResult> {
+  const started = performance.now();
+  let result: LiveCaseResult;
+
+  for (let attempt = 0; attempt < 2; attempt++) {
+    result = await runLiveCaseAttempt(endpoint, testCase, started, fetchImpl);
+    if (result.ok || !result.error?.startsWith("upstream_timeout:") || attempt === 1) {
+      return result;
+    }
+    await sleep(1000);
+  }
+
+  throw new Error("Live case retry loop ended unexpectedly");
+}
+
 async function main() {
   const baseUrl = parseArg("--url=") ?? process.env.LIVE_URL ?? DEFAULT_LIVE_URL;
   const endpoint = normalizeEndpoint(baseUrl);
@@ -205,7 +230,9 @@ async function main() {
   }
 }
 
-main().catch((err) => {
-  console.error(err);
-  process.exitCode = 1;
-});
+if (process.argv[1] && import.meta.url === pathToFileURL(resolve(process.argv[1])).href) {
+  main().catch((err) => {
+    console.error(err);
+    process.exitCode = 1;
+  });
+}
