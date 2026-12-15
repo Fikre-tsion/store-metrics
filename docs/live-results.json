@@ -1,14 +1,14 @@
 {
   "endpoint": "https://store-metrics-4nlon77n2-fkretsion7-8338s-projects.vercel.app/api/chat",
-  "checkedAt": "2026-12-13T20:50:14.211Z",
+  "checkedAt": "2026-12-15T00:18:24.836Z",
   "results": [
     {
       "id": "AQ-01",
       "question": "sales last 30 days online store only",
       "ok": true,
       "httpStatus": 200,
-      "msToChart": 3284,
-      "msTotal": 8247,
+      "msToChart": 4780,
+      "msTotal": 17211,
       "tools": [
         "salesByDay"
       ],
@@ -156,15 +156,15 @@
           ]
         }
       ],
-      "answerText": "Online Store sales over the last 30 days (2025-09-28 to 2025-10-27) totaled $1,413.10 across 7 selling days. The peak day was 2025-10-02 at $243. The dataset runs through 2025-10-27. The top selling day was 2025-10-02, suggesting that mid-week promotions or restocks around that date drove the strongest online demand."
+      "answerText": "Online Store sales over the last 30 days (2025‑09‑28 to 2025‑10‑27) totaled $1,413.10 across 7 active days. The peak day was 2025‑10‑02 with $243 in sales. The dataset runs through 2025‑10‑27."
     },
     {
       "id": "AQ-02",
       "question": "best sellers this season",
       "ok": true,
       "httpStatus": 200,
-      "msToChart": 3296,
-      "msTotal": 6719,
+      "msToChart": 33149,
+      "msTotal": 42048,
       "tools": [
         "topProductsByRevenue"
       ],
@@ -242,15 +242,15 @@
           ]
         }
       ],
-      "answerText": "Best sellers for the season (2025‑05‑01 through 2025‑10‑27, data runs through 2025‑10‑27):\n\n1. Alpine Down Parka – $854.10 (4 units, 4 orders)  \n2. Northridge Insulated Jacket – $596.25 (4 units, 4 orders)  \n3. Selvedge Slim Jeans – $436.60 (4 units, 3 orders)  \n4. Merino Crew Sweater – $264.00 (3 units, 2 orders)  \n5. Utility Chino – $222.00 (3 units, 3 orders)  \n\nThe Alpine Down Parka leads by a wide margin, making it the clear priority for restocking and seasonal promotion."
+      "answerText": "Top sellers for the season (2025‑05‑01 to 2025‑10‑27) are led by the Alpine Down Parka at $854 in revenue (4 units), followed by the Northridge Insulated Jacket ($596) and Selvedge Slim Jeans ($437). The Alpine Down Parka is the clear revenue driver, so prioritize restocking it for the remainder of the season."
     },
     {
       "id": "AQ-03",
       "question": "which jackets came back the most last week",
       "ok": true,
       "httpStatus": 200,
-      "msToChart": 1700,
-      "msTotal": 5154,
+      "msToChart": 20579,
+      "msTotal": 33090,
       "tools": [
         "returnsByProduct"
       ],
@@ -288,15 +288,15 @@
           ]
         }
       ],
-      "answerText": "Last week (2025‑10‑20 to 2025‑10‑26), the Alpine Down Parka led jacket returns with 3 units returned ($657 refund), followed by the Northridge Insulated Jacket with 1 unit ($135.15). The Alpine Down Parka is the clear return driver — consider checking sizing or quality feedback before reordering."
+      "answerText": "Last week (2025‑10‑20 to 2025‑10‑26), the Alpine Down Parka had the most jacket returns with 3 units returned ($657 refund), followed by the Northridge Insulated Jacket with 1 unit ($135.15 refund). The Alpine Down Parka is the top return driver, so consider reviewing its fit or quality before reordering."
     },
     {
       "id": "AQ-04",
       "question": "are repeat customers growing since summer",
-      "ok": true,
+      "ok": false,
       "httpStatus": 200,
-      "msToChart": 7951,
-      "msTotal": 18867,
+      "msToChart": 43927,
+      "msTotal": 55246,
       "tools": [
         "repeatCustomers"
       ],
@@ -348,15 +348,16 @@
           ]
         }
       ],
-      "answerText": "Repeat customers have grown since summer, but the repeat‑order share has fallen because new customers surged in October.  \n\nFrom May through October 2025, repeat customers were 1 in June, 0 in July, 1 in August, 1 in September, and jumped to 4 in October. However, repeat‑order share dropped from 100% in August to 38.5% in October as new orders rose sharply.  \n\nTakeaway: October brought a strong influx of new buyers, while the repeat customer base is growing modestly—focus retention efforts to convert those new buyers into repeat purchasers."
+      "answerText": "",
+      "error": "upstream_timeout: The AI service took too long to respond. Please try again.\n\n1 !== 0\n"
     },
     {
       "id": "AQ-05",
       "question": "sales and returns on jackets last week",
       "ok": true,
       "httpStatus": 200,
-      "msToChart": 3637,
-      "msTotal": 14280,
+      "msToChart": 6334,
+      "msTotal": 27019,
       "tools": [
         "salesByDay",
         "returnsByProduct"
@@ -445,15 +446,15 @@
           ]
         }
       ],
-      "answerText": "Last week (2025-10-20 to 2025-10-26), jacket sales totaled $356.10 across two selling days, peaking at $197.10 on 2025-10-23. Returns processed in the same week reached $792.15, led by the Alpine Down Parka ($657 refund on 3 units) and the Northridge Insulated Jacket ($135.15 on 1 unit). The data runs through 2025-10-27.\n\nReturns exceeded new jacket sales last week, so the Alpine Down Parka’s high return volume should be investigated for fit or quality issues before reordering."
+      "answerText": "Last week (2025-10-20 to 2025-10-26), jacket sales totaled $356.10 across two days — $159 on Oct 21 and $197.10 on Oct 23 (peak day). Returns processed in the same week reached $792.15, led by the Alpine Down Parka ($657 from 3 units) and the Northridge Insulated Jacket ($135.15 from 1 unit). Returns exceeded new sales because returns reflect when items were sent back, not when they were originally ordered. The Alpine Down Parka drove the highest return volume, so inspect its fit or quality feedback before reordering."
     },
     {
       "id": "AQ-06",
       "question": "top 5 hoodies in august",
       "ok": true,
       "httpStatus": 200,
-      "msToChart": 8868,
-      "msTotal": 13201,
+      "msToChart": 6832,
+      "msTotal": 14995,
       "tools": [
         "topProductsByRevenue"
       ],
@@ -480,7 +481,7 @@
           "rows": []
         }
       ],
-      "answerText": "There were no hoodie sales recorded in August 2025 (2025‑08‑01 through 2025‑08‑31). The dataset covers orders through 2025‑10‑27, and the August period is fully covered with no matching hoodie orders."
+      "answerText": "No hoodie sales were recorded in August 2025 (2025‑08‑01 through 2025‑08‑31). The dataset covers 2025‑05‑01 to 2025‑10‑27."
     },
     {
       "id": "AQ-07",
@@ -488,7 +489,7 @@
       "ok": true,
       "httpStatus": 200,
       "msToChart": null,
-      "msTotal": 170,
+      "msTotal": 142,
       "tools": [],
       "charts": [],
       "answerText": "I can't calculate ROAS (return on ad spend) from the available Shopify export. The current dataset supports sales, sales by channel, orders, average order value, top products by revenue, repeat customers, and recorded returns."
@@ -498,8 +499,8 @@
       "question": "how are returns doing",
       "ok": true,
       "httpStatus": 200,
-      "msToChart": 2847,
-      "msTotal": 8055,
+      "msToChart": 3567,
+      "msTotal": 12792,
       "tools": [
         "returnsByProduct"
       ],
@@ -552,15 +553,15 @@
           ]
         }
       ],
-      "answerText": "Across the full dataset (2025‑05‑01 through 2025‑10‑27), there were 8 returned line items (8 units) totaling $1,116.94 in refunds. The Alpine Down Parka leads with 3 returns and $657 refunded, followed by the Northridge Insulated Jacket (2 returns, $263.94). The top returned product is the Alpine Down Parka, suggesting it may need a fit or quality review before reordering."
+      "answerText": "Across the full dataset (2025‑05‑01 to 2025‑10‑27), there were 8 returned line items (8 units) totaling $1,116.94 in refunds. The Alpine Down Parka leads with 3 returns ($657), followed by the Northridge Insulated Jacket (2 returns, $263.94). The top return driver is the Alpine Down Parka, so monitor its fit or quality feedback before reordering."
     },
     {
       "id": "AQ-09",
       "question": "how much did i make since labor day",
       "ok": true,
       "httpStatus": 200,
-      "msToChart": 3882,
-      "msTotal": 15564,
+      "msToChart": 3537,
+      "msTotal": 18693,
       "tools": [
         "salesByDay"
       ],
@@ -816,15 +817,15 @@
           ]
         }
       ],
-      "answerText": "Since Labor Day (2025-09-01 through 2025-10-27), your store made **$2,492.35** in gross sales across 15 selling days. The peak day was October 2nd at $243. Data runs through 2025-10-27."
+      "answerText": "Since Labor Day (Sep 1 – Oct 27) your store generated **$2,492.35** in gross sales. The strongest single day was October 2 at $243. Data covers the full period through 2025‑10‑27."
     },
     {
       "id": "AQ-10",
       "question": "how many ppl bought twice in october",
       "ok": true,
       "httpStatus": 200,
-      "msToChart": 6677,
-      "msTotal": 13227,
+      "msToChart": 9325,
+      "msTotal": 21128,
       "tools": [
         "repeatCustomers"
       ],
@@ -862,15 +863,15 @@
           ]
         }
       ],
-      "answerText": "In October 2025 (through Oct 27), 4 customers placed more than one order. Of those, 1 customer placed 3+ orders, so **3 customers bought exactly twice**. The data covers Oct 1–27, 2025 (the dataset runs through 2025‑10‑27)."
+      "answerText": "In October 2025 (through 2025‑10‑27), **1 customer placed two or more orders** during the month (multiOrderCustomersInRange = 1). The data also shows 4 repeat customers overall in the period, but only 1 of them ordered multiple times within October itself."
     },
     {
       "id": "AQ-11",
       "question": "what's selling rn",
       "ok": true,
       "httpStatus": 200,
-      "msToChart": 2343,
-      "msTotal": 6122,
+      "msToChart": 10120,
+      "msTotal": 15448,
       "tools": [
         "topProductsByRevenue"
       ],
@@ -948,22 +949,22 @@
           ]
         }
       ],
-      "answerText": "Top sellers across the full dataset (2025‑05‑01 to 2025‑10‑27) are led by the Alpine Down Parka ($854 revenue, 4 units), followed by the Northridge Insulated Jacket ($596, 4 units) and Selvedge Slim Jeans ($437, 4 units). Outerwear dominates the top spots, so prioritize restocking parkas and insulated jackets for the season."
+      "answerText": "Top sellers across the full dataset (2025‑05‑01 to 2025‑10‑27) are led by the Alpine Down Parka at $854 revenue (4 units), followed by the Northridge Insulated Jacket ($596, 4 units) and Selvedge Slim Jeans ($437, 4 units). Outerwear dominates the top spots, so prioritize restocking parkas and insulated jackets for the season."
     },
     {
       "id": "AQ-12",
       "question": "return rate on boots lately?",
-      "ok": true,
+      "ok": false,
       "httpStatus": 200,
-      "msToChart": 12450,
-      "msTotal": 15363,
+      "msToChart": 19086,
+      "msTotal": 26518,
       "tools": [
-        "returnsByProduct"
+        "productSalesAndReturns"
       ],
       "charts": [
         {
           "id": "r0-0",
-          "tool": "returnsByProduct",
+          "tool": "productSalesAndReturns",
           "range": {
             "start": "2025-05-01",
             "end": "2025-10-27"
@@ -972,26 +973,29 @@
             "start": "2025-05-01",
             "end": "2025-10-27"
           },
-          "dateBasis": "return_date",
+          "dateBasis": "order_date",
           "coverage": "full",
           "coverageNote": null,
-          "type": "hbar",
-          "title": "Returns by product (refund amount)",
+          "type": "paired_bar",
+          "title": "Product sales vs. returns (reorder view)",
+          "primaryLabel": "Sales (order date)",
+          "secondaryLabel": "Returns (return date)",
           "valueFormat": "currency",
           "empty": true,
-          "emptyMessage": "No returns were recorded in this period. The period is covered by the dataset.",
+          "emptyMessage": "No product sales or returns were recorded in this period. The period is covered by the dataset.",
           "rows": []
         }
       ],
-      "answerText": "No returns were recorded for boots during the dataset period (2025‑05‑01 through 2025‑10‑27), so the return rate is effectively 0%."
+      "answerText": "There are no boots records in the dataset for the period 2025-05-01 through 2025-10-27, so no return rate can be calculated.",
+      "error": "Expected empty covered returns state for Boots"
     },
     {
       "id": "AQ-13",
       "question": "revenue by wk recently",
-      "ok": false,
+      "ok": true,
       "httpStatus": 200,
-      "msToChart": 8295,
-      "msTotal": 30308,
+      "msToChart": 5418,
+      "msTotal": 33978,
       "tools": [
         "salesByDay"
       ],
@@ -1739,16 +1743,15 @@
           ]
         }
       ],
-      "answerText": "",
-      "error": "invalid_model_response: The AI response was cut off. Please ask a shorter question.\n\n1 !== 0\n"
+      "answerText": "Revenue by week (order‑date basis, 2025‑05‑01 through 2025‑10‑27):\n\n**Recent weekly totals (October 2025)**\n- Sep 29 – Oct 5: **$378.15** (2 sales days)\n- Oct 6 – Oct 12: **$522.00** (3 sales days)\n- Oct 13 – Oct 19: **$635.40** (3 sales days)\n- Oct 20 – Oct 26: **$543.50** (4 sales days)\n- Oct 27 – Nov 2 (partial): **$182.20** (1 day so far)\n\nEarlier months had only 1–2 sales days per month (May $224, June $162, July $118, August $102, September $231.10).\n\n**Takeaway:** October shows a clear step‑up in weekly revenue, peaking at $635 in the week of Oct 13‑19, suggesting stronger demand heading into the holiday season—consider front‑loading inventory for top sellers before November."
     },
     {
       "id": "AQ-14",
       "question": "repeat buyers lately on beanies and scarves",
       "ok": true,
       "httpStatus": 200,
-      "msToChart": 6341,
-      "msTotal": 14988,
+      "msToChart": 6062,
+      "msTotal": 12979,
       "tools": [
         "repeatCustomers"
       ],
@@ -1786,15 +1789,15 @@
           ]
         }
       ],
-      "answerText": "Over the full dataset (2025‑05‑01 to 2025‑10‑27), beanies and scarves had only 2 orders total, split evenly between one new and one repeat customer — a 50% repeat order share with $72 of the $96 in sales coming from that repeat buyer. All activity occurred in October 2025. The single repeat customer shows some loyalty, but the extremely low order volume means this category isn’t yet a reliable driver of recurring revenue; consider whether assortment, visibility, or promotion could lift both new and repeat purchases before committing to deeper stock."
+      "answerText": "For beanies and scarves across the full dataset (2025‑05‑01 to 2025‑10‑27), there were 2 total orders from 2 distinct customers. One customer placed a repeat order, giving a 50% repeat order share and $72 of the $96 total sales. All activity occurred in October 2025. The single repeat buyer drove most of the revenue, so retaining that customer is key for this category."
     },
     {
       "id": "AQ-15",
       "question": "which sweaters sell best",
       "ok": true,
       "httpStatus": 200,
-      "msToChart": 3180,
-      "msTotal": 5312,
+      "msToChart": 3689,
+      "msTotal": 17704,
       "tools": [
         "topProductsByRevenue"
       ],
@@ -1832,15 +1835,15 @@
           ]
         }
       ],
-      "answerText": "Top sweaters by revenue (2025‑05‑01 to 2025‑10‑27):\n1. Merino Crew Sweater – $264 (3 units, 2 orders)\n2. Cable Knit Cardigan – $186.20 (2 units, 2 orders)\n\nThe Merino Crew Sweater is the clear leader, so prioritize restocking it first."
+      "answerText": "The top‑selling sweaters from May 1 – Oct 27 2025 are:\n\n1. **Merino Crew Sweater** – $264 revenue (3 units, 2 orders)  \n2. **Cable Knit Cardigan** – $186.20 revenue (2 units, 2 orders)\n\nThe Merino Crew Sweater is the clear leader, so prioritize restocking that style first."
     },
     {
       "id": "AQ-16",
       "question": "top return reasons for jakets in september",
       "ok": true,
       "httpStatus": 200,
-      "msToChart": 2629,
-      "msTotal": 5221,
+      "msToChart": 6601,
+      "msTotal": 12986,
       "tools": [
         "returnsByProduct"
       ],
@@ -1867,15 +1870,15 @@
           "rows": []
         }
       ],
-      "answerText": "No returns were recorded for Jackets in September 2025 (2025-09-01 through 2025-09-30). The dataset covers this period fully and shows zero return records for that category."
+      "answerText": "There were no jacket returns recorded in September 2025 (2025-09-01 through 2025-09-30). The dataset covers this period fully and shows zero return records for the Jackets category."
     },
     {
       "id": "AQ-17",
       "question": "whats my pos vs online split",
       "ok": true,
       "httpStatus": 200,
-      "msToChart": 3258,
-      "msTotal": 17471,
+      "msToChart": 2992,
+      "msTotal": 9666,
       "tools": [
         "salesByChannel"
       ],
@@ -1923,15 +1926,15 @@
           ]
         }
       ],
-      "answerText": "Across the full dataset (2025‑05‑01 to 2025‑10‑27), sales split by channel is:\n\n- **Online Store**: $1,882.20 (11 orders, 60.7% of revenue)  \n- **Point of Sale**: $408.00 (4 orders, 13.2% of revenue)  \n- **Shop app**: $501.15 (3 orders, 16.2%)  \n- **Instagram**: $307.00 (2 orders, 9.9%)\n\nOnline Store drives the majority of revenue, so inventory planning should prioritize online demand."
+      "answerText": "Your sales split across channels (May 1 – Oct 27 2025):\n\n- **Online Store**: $1,882.20 (11 orders, 60.7 %)\n- **Shop app**: $501.15 (3 orders, 16.2 %)\n- **Point of Sale**: $408.00 (4 orders, 13.2 %)\n- **Instagram**: $307.00 (2 orders, 9.9 %)\n\nOnline Store drives the majority of revenue, while POS contributes about 13 % of sales."
     },
     {
       "id": "AQ-18",
       "question": "repeat customer share",
       "ok": true,
       "httpStatus": 200,
-      "msToChart": 2695,
-      "msTotal": 12242,
+      "msToChart": 2655,
+      "msTotal": 9859,
       "tools": [
         "repeatCustomers"
       ],
@@ -1969,15 +1972,15 @@
           ]
         }
       ],
-      "answerText": "Across the full dataset (2025‑05‑01 to 2025‑10‑27), 40 % of orders (8 of 20) came from repeat customers, representing 7 of 18 distinct buyers and $1,129.65 of $3,098.35 in sales. The repeat share has been inconsistent month‑to‑month, peaking at 100 % in June and August (each with a single order) and settling at 38.5 % in October across 13 orders. The October repeat rate of ~38 % on the highest order volume suggests a stable base of returning buyers worth nurturing for future reorders."
+      "answerText": "Repeat customer share is 40% overall (8 of 20 orders) for the period 2025‑05‑01 through 2025‑10‑27. There are 7 repeat customers, 2 of whom placed multiple orders in this window. October shows a 38.5% repeat share (5 of 13 orders), indicating returning buyers are a meaningful but not dominant portion of recent volume."
     },
     {
       "id": "AQ-19",
       "question": "refunds been bad lately?",
       "ok": true,
       "httpStatus": 200,
-      "msToChart": 3645,
-      "msTotal": 9515,
+      "msToChart": 8678,
+      "msTotal": 13488,
       "tools": [
         "returnsByProduct"
       ],
@@ -2030,7 +2033,7 @@
           ]
         }
       ],
-      "answerText": "Refunds across the full dataset (2025‑05‑01 to 2025‑10‑27) total $1,116.94 on 8 returned line items. The Alpine Down Parka leads with 3 returns and $657 in refunds, so it’s the main driver of return volume and worth reviewing for fit or quality issues."
+      "answerText": "Across the full dataset (2025‑05‑01 to 2025‑10‑27) there were 8 returned line items totaling $1,116.94 in refunds. The Alpine Down Parka leads with 3 returns ($657), followed by the Northridge Insulated Jacket (2 returns, $263.94). The return volume is modest overall, but the Parka’s higher refund amount suggests checking its sizing or quality if you plan to reorder it."
     },
     {
       "id": "AQ-20",
@@ -2038,7 +2041,7 @@
       "ok": true,
       "httpStatus": 200,
       "msToChart": null,
-      "msTotal": 174,
+      "msTotal": 126,
       "tools": [],
       "charts": [],
       "answerText": "I can't calculate inventory levels from the available Shopify export. The current dataset supports sales, sales by channel, orders, average order value, top products by revenue, repeat customers, and recorded returns."
