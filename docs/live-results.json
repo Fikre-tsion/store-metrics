@@ -1,6 +1,6 @@
 {
   "endpoint": "https://store-metrics-4nlon77n2-fkretsion7-8338s-projects.vercel.app/api/chat",
-  "checkedAt": "2026-12-23T13:48:00.577Z",
+  "checkedAt": "2026-12-24T13:28:03.203Z",
   "results": [
     {
       "id": "AQ-01",
@@ -8,7 +8,7 @@
       "ok": false,
       "httpStatus": 502,
       "msToChart": null,
-      "msTotal": 56503,
+      "msTotal": 835,
       "tools": [],
       "charts": [],
       "answerText": "",
@@ -18,85 +18,61 @@
       "id": "AQ-02",
       "question": "best sellers this season",
       "ok": false,
-      "httpStatus": 200,
+      "httpStatus": 502,
       "msToChart": null,
-      "msTotal": 111162,
+      "msTotal": 299,
       "tools": [],
       "charts": [],
       "answerText": "",
-      "error": "upstream_timeout: The AI service took too long to respond. Please try again.\n\n1 !== 0\n"
+      "error": "HTTP 502: {\"error\":{\"code\":\"upstream_error\",\"message\":\"The AI service returned an error. Please try again.\"}}"
     },
     {
       "id": "AQ-03",
       "question": "which jackets came back the most last week",
       "ok": false,
-      "httpStatus": 200,
+      "httpStatus": 502,
       "msToChart": null,
-      "msTotal": 111167,
+      "msTotal": 267,
       "tools": [],
       "charts": [],
       "answerText": "",
-      "error": "upstream_timeout: The AI service took too long to respond. Please try again.\n\n1 !== 0\n"
+      "error": "HTTP 502: {\"error\":{\"code\":\"upstream_error\",\"message\":\"The AI service returned an error. Please try again.\"}}"
     },
     {
       "id": "AQ-04",
       "question": "are repeat customers growing since summer",
       "ok": false,
-      "httpStatus": 200,
+      "httpStatus": 502,
       "msToChart": null,
-      "msTotal": 111155,
+      "msTotal": 253,
       "tools": [],
       "charts": [],
       "answerText": "",
-      "error": "upstream_timeout: The AI service took too long to respond. Please try again.\n\n1 !== 0\n"
+      "error": "HTTP 502: {\"error\":{\"code\":\"upstream_error\",\"message\":\"The AI service returned an error. Please try again.\"}}"
     },
     {
       "id": "AQ-05",
       "question": "sales and returns on jackets last week",
       "ok": false,
-      "httpStatus": 200,
+      "httpStatus": 502,
       "msToChart": null,
-      "msTotal": 111221,
+      "msTotal": 308,
       "tools": [],
       "charts": [],
       "answerText": "",
-      "error": "upstream_timeout: The AI service took too long to respond. Please try again.\n\n1 !== 0\n"
+      "error": "HTTP 502: {\"error\":{\"code\":\"upstream_error\",\"message\":\"The AI service returned an error. Please try again.\"}}"
     },
     {
       "id": "AQ-06",
       "question": "top 5 hoodies in august",
       "ok": false,
-      "httpStatus": 200,
-      "msToChart": 88364,
-      "msTotal": 111162,
-      "tools": [
-        "topProductsByRevenue"
-      ],
-      "charts": [
-        {
-          "id": "r0-0",
-          "tool": "topProductsByRevenue",
-          "range": {
-            "start": "2025-08-01",
-            "end": "2025-08-31"
-          },
-          "requestedRange": {
-            "start": "2025-08-01",
-            "end": "2025-08-31"
-          },
-          "dateBasis": "order_date",
-          "coverage": "full",
-          "coverageNote": null,
-          "type": "hbar",
-          "title": "Top products by revenue",
-          "valueFormat": "currency",
-          "empty": true,
-          "emptyMessage": "No products were sold in this period. The period is covered by the dataset.",
-          "rows": []
-        }
-      ],
+      "httpStatus": 502,
+      "msToChart": null,
+      "msTotal": 250,
+      "tools": [],
+      "charts": [],
       "answerText": "",
-      "error": "upstream_timeout: The AI service took too long to respond. Please try again.\n\n1 !== 0\n"
+      "error": "HTTP 502: {\"error\":{\"code\":\"upstream_error\",\"message\":\"The AI service returned an error. Please try again.\"}}"
     },
     {
       "id": "AQ-07",
@@ -104,7 +80,7 @@
       "ok": true,
       "httpStatus": 200,
       "msToChart": null,
-      "msTotal": 118,
+      "msTotal": 171,
       "tools": [],
       "charts": [],
       "answerText": "I can't calculate ROAS (return on ad spend) from the available Shopify export. The current dataset supports sales, sales by channel, orders, average order value, top products by revenue, repeat customers, and recorded returns."
@@ -112,328 +88,26 @@
     {
       "id": "AQ-08",
       "question": "how are returns doing",
-      "ok": true,
-      "httpStatus": 200,
-      "msToChart": 23799,
-      "msTotal": 46014,
-      "tools": [
-        "returnsByProduct"
-      ],
-      "charts": [
-        {
-          "id": "r0-0",
-          "tool": "returnsByProduct",
-          "range": {
-            "start": "2025-05-01",
-            "end": "2025-10-27"
-          },
-          "requestedRange": {
-            "start": "2025-05-01",
-            "end": "2025-10-27"
-          },
-          "dateBasis": "return_date",
-          "coverage": "full",
-          "coverageNote": null,
-          "type": "hbar",
-          "title": "Returns by product (refund amount)",
-          "valueFormat": "currency",
-          "empty": false,
-          "emptyMessage": null,
-          "rows": [
-            {
-              "label": "Alpine Down Parka",
-              "value": 657,
-              "detail": "3 returned line items"
-            },
-            {
-              "label": "Northridge Insulated Jacket",
-              "value": 263.94,
-              "detail": "2 returned line items"
-            },
-            {
-              "label": "Harbor Rain Shell",
-              "value": 94,
-              "detail": "1 returned line item"
-            },
-            {
-              "label": "Utility Chino",
-              "value": 74,
-              "detail": "1 returned line item"
-            },
-            {
-              "label": "Organic Cotton Tee",
-              "value": 28,
-              "detail": "1 returned line item"
-            }
-          ]
-        }
-      ],
-      "answerText": "Across the full dataset (2025‑05‑01 to 2025‑10‑27), there were 8 returned line items totaling $1,116.94 in refunds. The Alpine Down Parka leads with 3 returns ($657), followed by the Northridge Insulated Jacket (2 returns, $263.94). Returns are concentrated in outerwear, so consider sizing or fit reviews for those jackets before reordering."
+      "ok": false,
+      "httpStatus": 502,
+      "msToChart": null,
+      "msTotal": 282,
+      "tools": [],
+      "charts": [],
+      "answerText": "",
+      "error": "HTTP 502: {\"error\":{\"code\":\"upstream_error\",\"message\":\"The AI service returned an error. Please try again.\"}}"
     },
     {
       "id": "AQ-09",
       "question": "how much did i make since labor day",
       "ok": false,
-      "httpStatus": 200,
-      "msToChart": 97073,
-      "msTotal": 97364,
-      "tools": [
-        "salesByDay"
-      ],
-      "charts": [
-        {
-          "id": "r0-0",
-          "tool": "salesByDay",
-          "range": {
-            "start": "2025-09-01",
-            "end": "2025-10-27"
-          },
-          "requestedRange": {
-            "start": "2025-09-01",
-            "end": "2025-10-27"
-          },
-          "dateBasis": "order_date",
-          "coverage": "full",
-          "coverageNote": null,
-          "type": "line",
-          "title": "Sales by day",
-          "valueFormat": "currency",
-          "empty": false,
-          "emptyMessage": null,
-          "points": [
-            {
-              "x": "2025-09-01",
-              "y": 0
-            },
-            {
-              "x": "2025-09-02",
-              "y": 0
-            },
-            {
-              "x": "2025-09-03",
-              "y": 0
-            },
-            {
-              "x": "2025-09-04",
-              "y": 0
-            },
-            {
-              "x": "2025-09-05",
-              "y": 0
-            },
-            {
-              "x": "2025-09-06",
-              "y": 0
-            },
-            {
-              "x": "2025-09-07",
-              "y": 0
-            },
-            {
-              "x": "2025-09-08",
-              "y": 88
-            },
-            {
-              "x": "2025-09-09",
-              "y": 0
-            },
-            {
-              "x": "2025-09-10",
-              "y": 0
-            },
-            {
-              "x": "2025-09-11",
-              "y": 0
-            },
-            {
-              "x": "2025-09-12",
-              "y": 0
-            },
-            {
-              "x": "2025-09-13",
-              "y": 0
-            },
-            {
-              "x": "2025-09-14",
-              "y": 0
-            },
-            {
-              "x": "2025-09-15",
-              "y": 0
-            },
-            {
-              "x": "2025-09-16",
-              "y": 0
-            },
-            {
-              "x": "2025-09-17",
-              "y": 0
-            },
-            {
-              "x": "2025-09-18",
-              "y": 0
-            },
-            {
-              "x": "2025-09-19",
-              "y": 0
-            },
-            {
-              "x": "2025-09-20",
-              "y": 0
-            },
-            {
-              "x": "2025-09-21",
-              "y": 0
-            },
-            {
-              "x": "2025-09-22",
-              "y": 0
-            },
-            {
-              "x": "2025-09-23",
-              "y": 0
-            },
-            {
-              "x": "2025-09-24",
-              "y": 143.1
-            },
-            {
-              "x": "2025-09-25",
-              "y": 0
-            },
-            {
-              "x": "2025-09-26",
-              "y": 0
-            },
-            {
-              "x": "2025-09-27",
-              "y": 0
-            },
-            {
-              "x": "2025-09-28",
-              "y": 0
-            },
-            {
-              "x": "2025-09-29",
-              "y": 0
-            },
-            {
-              "x": "2025-09-30",
-              "y": 0
-            },
-            {
-              "x": "2025-10-01",
-              "y": 0
-            },
-            {
-              "x": "2025-10-02",
-              "y": 243
-            },
-            {
-              "x": "2025-10-03",
-              "y": 0
-            },
-            {
-              "x": "2025-10-04",
-              "y": 135.15
-            },
-            {
-              "x": "2025-10-05",
-              "y": 0
-            },
-            {
-              "x": "2025-10-06",
-              "y": 0
-            },
-            {
-              "x": "2025-10-07",
-              "y": 219
-            },
-            {
-              "x": "2025-10-08",
-              "y": 0
-            },
-            {
-              "x": "2025-10-09",
-              "y": 144
-            },
-            {
-              "x": "2025-10-10",
-              "y": 0
-            },
-            {
-              "x": "2025-10-11",
-              "y": 159
-            },
-            {
-              "x": "2025-10-12",
-              "y": 0
-            },
-            {
-              "x": "2025-10-13",
-              "y": 0
-            },
-            {
-              "x": "2025-10-14",
-              "y": 219
-            },
-            {
-              "x": "2025-10-15",
-              "y": 212.4
-            },
-            {
-              "x": "2025-10-16",
-              "y": 0
-            },
-            {
-              "x": "2025-10-17",
-              "y": 0
-            },
-            {
-              "x": "2025-10-18",
-              "y": 204
-            },
-            {
-              "x": "2025-10-19",
-              "y": 0
-            },
-            {
-              "x": "2025-10-20",
-              "y": 0
-            },
-            {
-              "x": "2025-10-21",
-              "y": 159
-            },
-            {
-              "x": "2025-10-22",
-              "y": 0
-            },
-            {
-              "x": "2025-10-23",
-              "y": 238.5
-            },
-            {
-              "x": "2025-10-24",
-              "y": 0
-            },
-            {
-              "x": "2025-10-25",
-              "y": 72
-            },
-            {
-              "x": "2025-10-26",
-              "y": 74
-            },
-            {
-              "x": "2025-10-27",
-              "y": 182.2
-            }
-          ]
-        }
-      ],
+      "httpStatus": 502,
+      "msToChart": null,
+      "msTotal": 307,
+      "tools": [],
+      "charts": [],
       "answerText": "",
-      "error": "upstream_error: The AI service returned an error. Please try again.\n\n1 !== 0\n"
+      "error": "HTTP 502: {\"error\":{\"code\":\"upstream_error\",\"message\":\"The AI service returned an error. Please try again.\"}}"
     },
     {
       "id": "AQ-10",
@@ -441,7 +115,7 @@
       "ok": false,
       "httpStatus": 502,
       "msToChart": null,
-      "msTotal": 56574,
+      "msTotal": 288,
       "tools": [],
       "charts": [],
       "answerText": "",
@@ -453,7 +127,7 @@
       "ok": false,
       "httpStatus": 502,
       "msToChart": null,
-      "msTotal": 56478,
+      "msTotal": 267,
       "tools": [],
       "charts": [],
       "answerText": "",
@@ -463,132 +137,97 @@
       "id": "AQ-12",
       "question": "return rate on boots lately?",
       "ok": false,
-      "httpStatus": 200,
+      "httpStatus": 502,
       "msToChart": null,
-      "msTotal": 111129,
+      "msTotal": 299,
       "tools": [],
       "charts": [],
       "answerText": "",
-      "error": "upstream_timeout: The AI service took too long to respond. Please try again.\n\n1 !== 0\n"
+      "error": "HTTP 502: {\"error\":{\"code\":\"upstream_error\",\"message\":\"The AI service returned an error. Please try again.\"}}"
     },
     {
       "id": "AQ-13",
       "question": "revenue by wk recently",
       "ok": false,
-      "httpStatus": 200,
+      "httpStatus": 502,
       "msToChart": null,
-      "msTotal": 111225,
+      "msTotal": 231,
       "tools": [],
       "charts": [],
       "answerText": "",
-      "error": "upstream_timeout: The AI service took too long to respond. Please try again.\n\n1 !== 0\n"
+      "error": "HTTP 502: {\"error\":{\"code\":\"upstream_error\",\"message\":\"The AI service returned an error. Please try again.\"}}"
     },
     {
       "id": "AQ-14",
       "question": "repeat buyers lately on beanies and scarves",
       "ok": false,
-      "httpStatus": 200,
+      "httpStatus": 502,
       "msToChart": null,
-      "msTotal": 111177,
+      "msTotal": 313,
       "tools": [],
       "charts": [],
       "answerText": "",
-      "error": "upstream_timeout: The AI service took too long to respond. Please try again.\n\n1 !== 0\n"
+      "error": "HTTP 502: {\"error\":{\"code\":\"upstream_error\",\"message\":\"The AI service returned an error. Please try again.\"}}"
     },
     {
       "id": "AQ-15",
       "question": "which sweaters sell best",
       "ok": false,
-      "httpStatus": 200,
-      "msToChart": 79094,
-      "msTotal": 111137,
-      "tools": [
-        "topProductsByRevenue"
-      ],
-      "charts": [
-        {
-          "id": "r0-0",
-          "tool": "topProductsByRevenue",
-          "range": {
-            "start": "2025-05-01",
-            "end": "2025-10-27"
-          },
-          "requestedRange": {
-            "start": "2025-05-01",
-            "end": "2025-10-27"
-          },
-          "dateBasis": "order_date",
-          "coverage": "full",
-          "coverageNote": null,
-          "type": "hbar",
-          "title": "Top products by revenue",
-          "valueFormat": "currency",
-          "empty": false,
-          "emptyMessage": null,
-          "rows": [
-            {
-              "label": "Merino Crew Sweater",
-              "value": 264,
-              "detail": "3 units · 2 orders"
-            },
-            {
-              "label": "Cable Knit Cardigan",
-              "value": 186.2,
-              "detail": "2 units · 2 orders"
-            }
-          ]
-        }
-      ],
-      "answerText": "Top sweaters by revenue (2025‑05‑01 to 2025‑10‑27):",
-      "error": "upstream_timeout: The AI service took too long to respond. Please try again.\n\n1 !== 0\n"
+      "httpStatus": 502,
+      "msToChart": null,
+      "msTotal": 252,
+      "tools": [],
+      "charts": [],
+      "answerText": "",
+      "error": "HTTP 502: {\"error\":{\"code\":\"upstream_error\",\"message\":\"The AI service returned an error. Please try again.\"}}"
     },
     {
       "id": "AQ-16",
       "question": "top return reasons for jakets in september",
       "ok": false,
-      "httpStatus": 200,
+      "httpStatus": 502,
       "msToChart": null,
-      "msTotal": 111212,
+      "msTotal": 239,
       "tools": [],
       "charts": [],
       "answerText": "",
-      "error": "upstream_timeout: The AI service took too long to respond. Please try again.\n\n1 !== 0\n"
+      "error": "HTTP 502: {\"error\":{\"code\":\"upstream_error\",\"message\":\"The AI service returned an error. Please try again.\"}}"
     },
     {
       "id": "AQ-17",
       "question": "whats my pos vs online split",
       "ok": false,
-      "httpStatus": 200,
+      "httpStatus": 502,
       "msToChart": null,
-      "msTotal": 111184,
+      "msTotal": 265,
       "tools": [],
       "charts": [],
       "answerText": "",
-      "error": "upstream_timeout: The AI service took too long to respond. Please try again.\n\n1 !== 0\n"
+      "error": "HTTP 502: {\"error\":{\"code\":\"upstream_error\",\"message\":\"The AI service returned an error. Please try again.\"}}"
     },
     {
       "id": "AQ-18",
       "question": "repeat customer share",
       "ok": false,
-      "httpStatus": 200,
+      "httpStatus": 502,
       "msToChart": null,
-      "msTotal": 111148,
+      "msTotal": 382,
       "tools": [],
       "charts": [],
       "answerText": "",
-      "error": "upstream_timeout: The AI service took too long to respond. Please try again.\n\n1 !== 0\n"
+      "error": "HTTP 502: {\"error\":{\"code\":\"upstream_error\",\"message\":\"The AI service returned an error. Please try again.\"}}"
     },
     {
       "id": "AQ-19",
       "question": "refunds been bad lately?",
       "ok": false,
-      "httpStatus": 200,
+      "httpStatus": 502,
       "msToChart": null,
-      "msTotal": 111186,
+      "msTotal": 239,
       "tools": [],
       "charts": [],
       "answerText": "",
-      "error": "upstream_timeout: The AI service took too long to respond. Please try again.\n\n1 !== 0\n"
+      "error": "HTTP 502: {\"error\":{\"code\":\"upstream_error\",\"message\":\"The AI service returned an error. Please try again.\"}}"
     },
     {
       "id": "AQ-20",
@@ -596,7 +235,7 @@
       "ok": true,
       "httpStatus": 200,
       "msToChart": null,
-      "msTotal": 116,
+      "msTotal": 130,
       "tools": [],
       "charts": [],
       "answerText": "I can't calculate inventory levels from the available Shopify export. The current dataset supports sales, sales by channel, orders, average order value, top products by revenue, repeat customers, and recorded returns."
