@@ -1,78 +1,486 @@
 {
   "endpoint": "https://store-metrics-4nlon77n2-fkretsion7-8338s-projects.vercel.app/api/chat",
-  "checkedAt": "2026-12-29T14:43:01.609Z",
+  "checkedAt": "2026-12-30T13:50:41.596Z",
   "results": [
     {
       "id": "AQ-01",
       "question": "sales last 30 days online store only",
-      "ok": false,
-      "httpStatus": 502,
-      "msToChart": null,
-      "msTotal": 809,
-      "tools": [],
-      "charts": [],
-      "answerText": "",
-      "error": "HTTP 502: {\"error\":{\"code\":\"upstream_error\",\"message\":\"The AI service returned an error. Please try again.\"}}"
+      "ok": true,
+      "httpStatus": 200,
+      "msToChart": 1620,
+      "msTotal": 3103,
+      "tools": [
+        "salesByDay"
+      ],
+      "charts": [
+        {
+          "id": "r0-0",
+          "tool": "salesByDay",
+          "range": {
+            "start": "2025-09-28",
+            "end": "2025-10-27"
+          },
+          "requestedRange": {
+            "start": "2025-09-28",
+            "end": "2025-10-27"
+          },
+          "dateBasis": "order_date",
+          "coverage": "full",
+          "coverageNote": null,
+          "type": "line",
+          "title": "Sales by day",
+          "valueFormat": "currency",
+          "empty": false,
+          "emptyMessage": null,
+          "points": [
+            {
+              "x": "2025-09-28",
+              "y": 0
+            },
+            {
+              "x": "2025-09-29",
+              "y": 0
+            },
+            {
+              "x": "2025-09-30",
+              "y": 0
+            },
+            {
+              "x": "2025-10-01",
+              "y": 0
+            },
+            {
+              "x": "2025-10-02",
+              "y": 243
+            },
+            {
+              "x": "2025-10-03",
+              "y": 0
+            },
+            {
+              "x": "2025-10-04",
+              "y": 0
+            },
+            {
+              "x": "2025-10-05",
+              "y": 0
+            },
+            {
+              "x": "2025-10-06",
+              "y": 0
+            },
+            {
+              "x": "2025-10-07",
+              "y": 219
+            },
+            {
+              "x": "2025-10-08",
+              "y": 0
+            },
+            {
+              "x": "2025-10-09",
+              "y": 0
+            },
+            {
+              "x": "2025-10-10",
+              "y": 0
+            },
+            {
+              "x": "2025-10-11",
+              "y": 159
+            },
+            {
+              "x": "2025-10-12",
+              "y": 0
+            },
+            {
+              "x": "2025-10-13",
+              "y": 0
+            },
+            {
+              "x": "2025-10-14",
+              "y": 0
+            },
+            {
+              "x": "2025-10-15",
+              "y": 212.4
+            },
+            {
+              "x": "2025-10-16",
+              "y": 0
+            },
+            {
+              "x": "2025-10-17",
+              "y": 0
+            },
+            {
+              "x": "2025-10-18",
+              "y": 0
+            },
+            {
+              "x": "2025-10-19",
+              "y": 0
+            },
+            {
+              "x": "2025-10-20",
+              "y": 0
+            },
+            {
+              "x": "2025-10-21",
+              "y": 159
+            },
+            {
+              "x": "2025-10-22",
+              "y": 0
+            },
+            {
+              "x": "2025-10-23",
+              "y": 238.5
+            },
+            {
+              "x": "2025-10-24",
+              "y": 0
+            },
+            {
+              "x": "2025-10-25",
+              "y": 0
+            },
+            {
+              "x": "2025-10-26",
+              "y": 0
+            },
+            {
+              "x": "2025-10-27",
+              "y": 182.2
+            }
+          ]
+        }
+      ],
+      "answerText": "Online Store sales over the last 30 days (2025-09-28 to 2025-10-27) totaled $1,413.10. The peak day was 2025-10-02 with $243 in sales, and sales occurred on only 7 of the 30 days. The dataset runs through 2025-10-27. The top sales day was 2025-10-02, suggesting that day’s promotions or traffic sources are worth replicating for future campaigns."
     },
     {
       "id": "AQ-02",
       "question": "best sellers this season",
-      "ok": false,
-      "httpStatus": 502,
-      "msToChart": null,
-      "msTotal": 283,
-      "tools": [],
-      "charts": [],
-      "answerText": "",
-      "error": "HTTP 502: {\"error\":{\"code\":\"upstream_error\",\"message\":\"The AI service returned an error. Please try again.\"}}"
+      "ok": true,
+      "httpStatus": 200,
+      "msToChart": 2110,
+      "msTotal": 3259,
+      "tools": [
+        "topProductsByRevenue"
+      ],
+      "charts": [
+        {
+          "id": "r0-0",
+          "tool": "topProductsByRevenue",
+          "range": {
+            "start": "2025-05-01",
+            "end": "2025-10-27"
+          },
+          "requestedRange": {
+            "start": "2025-05-01",
+            "end": "2025-10-27"
+          },
+          "dateBasis": "order_date",
+          "coverage": "full",
+          "coverageNote": null,
+          "type": "hbar",
+          "title": "Top products by revenue",
+          "valueFormat": "currency",
+          "empty": false,
+          "emptyMessage": null,
+          "rows": [
+            {
+              "label": "Alpine Down Parka",
+              "value": 854.1,
+              "detail": "4 units · 4 orders"
+            },
+            {
+              "label": "Northridge Insulated Jacket",
+              "value": 596.25,
+              "detail": "4 units · 4 orders"
+            },
+            {
+              "label": "Selvedge Slim Jeans",
+              "value": 436.6,
+              "detail": "4 units · 3 orders"
+            },
+            {
+              "label": "Merino Crew Sweater",
+              "value": 264,
+              "detail": "3 units · 2 orders"
+            },
+            {
+              "label": "Utility Chino",
+              "value": 222,
+              "detail": "3 units · 3 orders"
+            },
+            {
+              "label": "Harbor Rain Shell",
+              "value": 188,
+              "detail": "2 units · 2 orders"
+            },
+            {
+              "label": "Cable Knit Cardigan",
+              "value": 186.2,
+              "detail": "2 units · 2 orders"
+            },
+            {
+              "label": "Organic Cotton Tee",
+              "value": 112,
+              "detail": "4 units · 3 orders"
+            },
+            {
+              "label": "Wool Beanie",
+              "value": 96,
+              "detail": "4 units · 2 orders"
+            },
+            {
+              "label": "Leather Gloves",
+              "value": 87.4,
+              "detail": "2 units · 2 orders"
+            }
+          ]
+        }
+      ],
+      "answerText": "Top sellers for the season (2025‑05‑01 through 2025‑10‑27) are led by the Alpine Down Parka at $854 in revenue (4 units), followed by the Northridge Insulated Jacket at $596 (4 units) and the Selvedge Slim Jeans at $437 (4 units). The Alpine Down Parka is the clear revenue driver, so prioritize restocking it first."
     },
     {
       "id": "AQ-03",
       "question": "which jackets came back the most last week",
-      "ok": false,
-      "httpStatus": 502,
-      "msToChart": null,
-      "msTotal": 218,
-      "tools": [],
-      "charts": [],
-      "answerText": "",
-      "error": "HTTP 502: {\"error\":{\"code\":\"upstream_error\",\"message\":\"The AI service returned an error. Please try again.\"}}"
+      "ok": true,
+      "httpStatus": 200,
+      "msToChart": 1170,
+      "msTotal": 2535,
+      "tools": [
+        "returnsByProduct"
+      ],
+      "charts": [
+        {
+          "id": "r0-0",
+          "tool": "returnsByProduct",
+          "range": {
+            "start": "2025-10-20",
+            "end": "2025-10-26"
+          },
+          "requestedRange": {
+            "start": "2025-10-20",
+            "end": "2025-10-26"
+          },
+          "dateBasis": "return_date",
+          "coverage": "full",
+          "coverageNote": null,
+          "type": "hbar",
+          "title": "Returns by product (refund amount)",
+          "valueFormat": "currency",
+          "empty": false,
+          "emptyMessage": null,
+          "rows": [
+            {
+              "label": "Alpine Down Parka",
+              "value": 657,
+              "detail": "3 returned line items"
+            },
+            {
+              "label": "Northridge Insulated Jacket",
+              "value": 135.15,
+              "detail": "1 returned line item"
+            }
+          ]
+        }
+      ],
+      "answerText": "Last week (2025‑10‑20 to 2025‑10‑26), the Alpine Down Parka had the most jacket returns with 3 units returned ($657 refund), followed by the Northridge Insulated Jacket with 1 unit ($135.15 refund). The Alpine Down Parka is the top return driver, so consider reviewing its fit or quality before reordering."
     },
     {
       "id": "AQ-04",
       "question": "are repeat customers growing since summer",
-      "ok": false,
-      "httpStatus": 502,
-      "msToChart": null,
-      "msTotal": 241,
-      "tools": [],
-      "charts": [],
-      "answerText": "",
-      "error": "HTTP 502: {\"error\":{\"code\":\"upstream_error\",\"message\":\"The AI service returned an error. Please try again.\"}}"
+      "ok": true,
+      "httpStatus": 200,
+      "msToChart": 1692,
+      "msTotal": 5351,
+      "tools": [
+        "repeatCustomers"
+      ],
+      "charts": [
+        {
+          "id": "r0-0",
+          "tool": "repeatCustomers",
+          "range": {
+            "start": "2025-05-01",
+            "end": "2025-10-27"
+          },
+          "requestedRange": {
+            "start": "2025-05-01",
+            "end": "2025-10-27"
+          },
+          "dateBasis": "order_date",
+          "coverage": "full",
+          "coverageNote": null,
+          "type": "bar",
+          "title": "Repeat customer orders by month",
+          "valueFormat": "count",
+          "empty": false,
+          "emptyMessage": null,
+          "points": [
+            {
+              "x": "2025-05",
+              "y": 0
+            },
+            {
+              "x": "2025-06",
+              "y": 1
+            },
+            {
+              "x": "2025-07",
+              "y": 0
+            },
+            {
+              "x": "2025-08",
+              "y": 1
+            },
+            {
+              "x": "2025-09",
+              "y": 1
+            },
+            {
+              "x": "2025-10",
+              "y": 5
+            }
+          ]
+        }
+      ],
+      "answerText": "Repeat customers have grown since summer: June–August each had 0–1 repeat orders per month, while September had 1 and October jumped to 5 repeat orders (4 repeat customers). The repeat‑order share peaked at 100% in June and August but fell to 38.5% in October as new orders surged. Data covers May 1 – Oct 27 2025.  \nOctober’s spike in repeat orders (5) signals accelerating repeat‑buyer activity heading into the holiday season, so prioritize restocking the products that drive those repeat purchases."
     },
     {
       "id": "AQ-05",
       "question": "sales and returns on jackets last week",
-      "ok": false,
-      "httpStatus": 502,
-      "msToChart": null,
-      "msTotal": 182,
-      "tools": [],
-      "charts": [],
-      "answerText": "",
-      "error": "HTTP 502: {\"error\":{\"code\":\"upstream_error\",\"message\":\"The AI service returned an error. Please try again.\"}}"
+      "ok": true,
+      "httpStatus": 200,
+      "msToChart": 1067,
+      "msTotal": 2761,
+      "tools": [
+        "salesByDay",
+        "returnsByProduct"
+      ],
+      "charts": [
+        {
+          "id": "r0-0",
+          "tool": "salesByDay",
+          "range": {
+            "start": "2025-10-20",
+            "end": "2025-10-26"
+          },
+          "requestedRange": {
+            "start": "2025-10-20",
+            "end": "2025-10-26"
+          },
+          "dateBasis": "order_date",
+          "coverage": "full",
+          "coverageNote": null,
+          "type": "line",
+          "title": "Sales by day",
+          "valueFormat": "currency",
+          "empty": false,
+          "emptyMessage": null,
+          "points": [
+            {
+              "x": "2025-10-20",
+              "y": 0
+            },
+            {
+              "x": "2025-10-21",
+              "y": 159
+            },
+            {
+              "x": "2025-10-22",
+              "y": 0
+            },
+            {
+              "x": "2025-10-23",
+              "y": 197.1
+            },
+            {
+              "x": "2025-10-24",
+              "y": 0
+            },
+            {
+              "x": "2025-10-25",
+              "y": 0
+            },
+            {
+              "x": "2025-10-26",
+              "y": 0
+            }
+          ]
+        },
+        {
+          "id": "r0-1",
+          "tool": "returnsByProduct",
+          "range": {
+            "start": "2025-10-20",
+            "end": "2025-10-26"
+          },
+          "requestedRange": {
+            "start": "2025-10-20",
+            "end": "2025-10-26"
+          },
+          "dateBasis": "return_date",
+          "coverage": "full",
+          "coverageNote": null,
+          "type": "hbar",
+          "title": "Returns by product (refund amount)",
+          "valueFormat": "currency",
+          "empty": false,
+          "emptyMessage": null,
+          "rows": [
+            {
+              "label": "Alpine Down Parka",
+              "value": 657,
+              "detail": "3 returned line items"
+            },
+            {
+              "label": "Northridge Insulated Jacket",
+              "value": 135.15,
+              "detail": "1 returned line item"
+            }
+          ]
+        }
+      ],
+      "answerText": "Last week (2025‑10‑20 to 2025‑10‑26) jackets generated $356.10 in sales across two days, peaking at $197.10 on 2025‑10‑23. Returns recorded in the same period totaled $792.15, led by the Alpine Down Parka with 3 units returned ($657 refund) and the Northridge Insulated Jacket with 1 unit ($135.15 refund). Data runs through 2025‑10‑27; return figures reflect only what’s recorded in the CSV.\n\nThe Alpine Down Parka drove the highest return volume, suggesting you may want to review its sizing or quality before reordering."
     },
     {
       "id": "AQ-06",
       "question": "top 5 hoodies in august",
-      "ok": false,
-      "httpStatus": 502,
-      "msToChart": null,
-      "msTotal": 211,
-      "tools": [],
-      "charts": [],
-      "answerText": "",
-      "error": "HTTP 502: {\"error\":{\"code\":\"upstream_error\",\"message\":\"The AI service returned an error. Please try again.\"}}"
+      "ok": true,
+      "httpStatus": 200,
+      "msToChart": 1226,
+      "msTotal": 2009,
+      "tools": [
+        "topProductsByRevenue"
+      ],
+      "charts": [
+        {
+          "id": "r0-0",
+          "tool": "topProductsByRevenue",
+          "range": {
+            "start": "2025-08-01",
+            "end": "2025-08-31"
+          },
+          "requestedRange": {
+            "start": "2025-08-01",
+            "end": "2025-08-31"
+          },
+          "dateBasis": "order_date",
+          "coverage": "full",
+          "coverageNote": null,
+          "type": "hbar",
+          "title": "Top products by revenue",
+          "valueFormat": "currency",
+          "empty": true,
+          "emptyMessage": "No products were sold in this period. The period is covered by the dataset.",
+          "rows": []
+        }
+      ],
+      "answerText": "No hoodie sales were recorded in August 2025 (2025‑08‑01 through 2025‑08‑31). The dataset covers that period fully, so the zero result is accurate."
     },
     {
       "id": "AQ-07",
@@ -80,7 +488,7 @@
       "ok": true,
       "httpStatus": 200,
       "msToChart": null,
-      "msTotal": 71,
+      "msTotal": 114,
       "tools": [],
       "charts": [],
       "answerText": "I can't calculate ROAS (return on ad spend) from the available Shopify export. The current dataset supports sales, sales by channel, orders, average order value, top products by revenue, repeat customers, and recorded returns."
@@ -88,38 +496,375 @@
     {
       "id": "AQ-08",
       "question": "how are returns doing",
-      "ok": false,
-      "httpStatus": 502,
-      "msToChart": null,
-      "msTotal": 175,
-      "tools": [],
-      "charts": [],
-      "answerText": "",
-      "error": "HTTP 502: {\"error\":{\"code\":\"upstream_error\",\"message\":\"The AI service returned an error. Please try again.\"}}"
+      "ok": true,
+      "httpStatus": 200,
+      "msToChart": 1014,
+      "msTotal": 2241,
+      "tools": [
+        "returnsByProduct"
+      ],
+      "charts": [
+        {
+          "id": "r0-0",
+          "tool": "returnsByProduct",
+          "range": {
+            "start": "2025-05-01",
+            "end": "2025-10-27"
+          },
+          "requestedRange": {
+            "start": "2025-05-01",
+            "end": "2025-10-27"
+          },
+          "dateBasis": "return_date",
+          "coverage": "full",
+          "coverageNote": null,
+          "type": "hbar",
+          "title": "Returns by product (refund amount)",
+          "valueFormat": "currency",
+          "empty": false,
+          "emptyMessage": null,
+          "rows": [
+            {
+              "label": "Alpine Down Parka",
+              "value": 657,
+              "detail": "3 returned line items"
+            },
+            {
+              "label": "Northridge Insulated Jacket",
+              "value": 263.94,
+              "detail": "2 returned line items"
+            },
+            {
+              "label": "Harbor Rain Shell",
+              "value": 94,
+              "detail": "1 returned line item"
+            },
+            {
+              "label": "Utility Chino",
+              "value": 74,
+              "detail": "1 returned line item"
+            },
+            {
+              "label": "Organic Cotton Tee",
+              "value": 28,
+              "detail": "1 returned line item"
+            }
+          ]
+        }
+      ],
+      "answerText": "Across the full dataset (2025‑05‑01 to 2025‑10‑27), there were 8 returned line items (8 units) totaling $1,116.94 in refunds. The Alpine Down Parka leads with 3 returns and $657 refunded, followed by the Northridge Insulated Jacket (2 returns, $263.94). The top returned product is the Alpine Down Parka, suggesting fit or quality checks on that SKU could reduce future return volume."
     },
     {
       "id": "AQ-09",
       "question": "how much did i make since labor day",
       "ok": false,
-      "httpStatus": 502,
-      "msToChart": null,
-      "msTotal": 152,
-      "tools": [],
-      "charts": [],
+      "httpStatus": 200,
+      "msToChart": 1022,
+      "msTotal": 1242,
+      "tools": [
+        "salesByDay"
+      ],
+      "charts": [
+        {
+          "id": "r0-0",
+          "tool": "salesByDay",
+          "range": {
+            "start": "2025-09-01",
+            "end": "2025-10-27"
+          },
+          "requestedRange": {
+            "start": "2025-09-01",
+            "end": "2025-10-27"
+          },
+          "dateBasis": "order_date",
+          "coverage": "full",
+          "coverageNote": null,
+          "type": "line",
+          "title": "Sales by day",
+          "valueFormat": "currency",
+          "empty": false,
+          "emptyMessage": null,
+          "points": [
+            {
+              "x": "2025-09-01",
+              "y": 0
+            },
+            {
+              "x": "2025-09-02",
+              "y": 0
+            },
+            {
+              "x": "2025-09-03",
+              "y": 0
+            },
+            {
+              "x": "2025-09-04",
+              "y": 0
+            },
+            {
+              "x": "2025-09-05",
+              "y": 0
+            },
+            {
+              "x": "2025-09-06",
+              "y": 0
+            },
+            {
+              "x": "2025-09-07",
+              "y": 0
+            },
+            {
+              "x": "2025-09-08",
+              "y": 88
+            },
+            {
+              "x": "2025-09-09",
+              "y": 0
+            },
+            {
+              "x": "2025-09-10",
+              "y": 0
+            },
+            {
+              "x": "2025-09-11",
+              "y": 0
+            },
+            {
+              "x": "2025-09-12",
+              "y": 0
+            },
+            {
+              "x": "2025-09-13",
+              "y": 0
+            },
+            {
+              "x": "2025-09-14",
+              "y": 0
+            },
+            {
+              "x": "2025-09-15",
+              "y": 0
+            },
+            {
+              "x": "2025-09-16",
+              "y": 0
+            },
+            {
+              "x": "2025-09-17",
+              "y": 0
+            },
+            {
+              "x": "2025-09-18",
+              "y": 0
+            },
+            {
+              "x": "2025-09-19",
+              "y": 0
+            },
+            {
+              "x": "2025-09-20",
+              "y": 0
+            },
+            {
+              "x": "2025-09-21",
+              "y": 0
+            },
+            {
+              "x": "2025-09-22",
+              "y": 0
+            },
+            {
+              "x": "2025-09-23",
+              "y": 0
+            },
+            {
+              "x": "2025-09-24",
+              "y": 143.1
+            },
+            {
+              "x": "2025-09-25",
+              "y": 0
+            },
+            {
+              "x": "2025-09-26",
+              "y": 0
+            },
+            {
+              "x": "2025-09-27",
+              "y": 0
+            },
+            {
+              "x": "2025-09-28",
+              "y": 0
+            },
+            {
+              "x": "2025-09-29",
+              "y": 0
+            },
+            {
+              "x": "2025-09-30",
+              "y": 0
+            },
+            {
+              "x": "2025-10-01",
+              "y": 0
+            },
+            {
+              "x": "2025-10-02",
+              "y": 243
+            },
+            {
+              "x": "2025-10-03",
+              "y": 0
+            },
+            {
+              "x": "2025-10-04",
+              "y": 135.15
+            },
+            {
+              "x": "2025-10-05",
+              "y": 0
+            },
+            {
+              "x": "2025-10-06",
+              "y": 0
+            },
+            {
+              "x": "2025-10-07",
+              "y": 219
+            },
+            {
+              "x": "2025-10-08",
+              "y": 0
+            },
+            {
+              "x": "2025-10-09",
+              "y": 144
+            },
+            {
+              "x": "2025-10-10",
+              "y": 0
+            },
+            {
+              "x": "2025-10-11",
+              "y": 159
+            },
+            {
+              "x": "2025-10-12",
+              "y": 0
+            },
+            {
+              "x": "2025-10-13",
+              "y": 0
+            },
+            {
+              "x": "2025-10-14",
+              "y": 219
+            },
+            {
+              "x": "2025-10-15",
+              "y": 212.4
+            },
+            {
+              "x": "2025-10-16",
+              "y": 0
+            },
+            {
+              "x": "2025-10-17",
+              "y": 0
+            },
+            {
+              "x": "2025-10-18",
+              "y": 204
+            },
+            {
+              "x": "2025-10-19",
+              "y": 0
+            },
+            {
+              "x": "2025-10-20",
+              "y": 0
+            },
+            {
+              "x": "2025-10-21",
+              "y": 159
+            },
+            {
+              "x": "2025-10-22",
+              "y": 0
+            },
+            {
+              "x": "2025-10-23",
+              "y": 238.5
+            },
+            {
+              "x": "2025-10-24",
+              "y": 0
+            },
+            {
+              "x": "2025-10-25",
+              "y": 72
+            },
+            {
+              "x": "2025-10-26",
+              "y": 74
+            },
+            {
+              "x": "2025-10-27",
+              "y": 182.2
+            }
+          ]
+        }
+      ],
       "answerText": "",
-      "error": "HTTP 502: {\"error\":{\"code\":\"upstream_error\",\"message\":\"The AI service returned an error. Please try again.\"}}"
+      "error": "upstream_error: The AI service returned an error. Please try again.\n\n1 !== 0\n"
     },
     {
       "id": "AQ-10",
       "question": "how many ppl bought twice in october",
       "ok": false,
-      "httpStatus": 502,
-      "msToChart": null,
-      "msTotal": 195,
-      "tools": [],
-      "charts": [],
+      "httpStatus": 200,
+      "msToChart": 1286,
+      "msTotal": 1345,
+      "tools": [
+        "repeatCustomers"
+      ],
+      "charts": [
+        {
+          "id": "r0-0",
+          "tool": "repeatCustomers",
+          "range": {
+            "start": "2025-10-01",
+            "end": "2025-10-27"
+          },
+          "requestedRange": {
+            "start": "2025-10-01",
+            "end": "2025-10-27"
+          },
+          "dateBasis": "order_date",
+          "coverage": "full",
+          "coverageNote": null,
+          "type": "hbar",
+          "title": "Repeat vs. new customer orders",
+          "valueFormat": "count",
+          "empty": false,
+          "emptyMessage": null,
+          "rows": [
+            {
+              "label": "Repeat customer orders",
+              "value": 5,
+              "detail": "38.5% of orders · 4 repeat customers · 1 ordered 2+ times · $722.55"
+            },
+            {
+              "label": "New customer orders",
+              "value": 8,
+              "detail": "61.5% of orders · $1538.70"
+            }
+          ]
+        }
+      ],
       "answerText": "",
-      "error": "HTTP 502: {\"error\":{\"code\":\"upstream_error\",\"message\":\"The AI service returned an error. Please try again.\"}}"
+      "error": "upstream_error: The AI service returned an error. Please try again.\n\n1 !== 0\n"
     },
     {
       "id": "AQ-11",
@@ -127,7 +872,7 @@
       "ok": false,
       "httpStatus": 502,
       "msToChart": null,
-      "msTotal": 193,
+      "msTotal": 195,
       "tools": [],
       "charts": [],
       "answerText": "",
@@ -139,7 +884,7 @@
       "ok": false,
       "httpStatus": 502,
       "msToChart": null,
-      "msTotal": 152,
+      "msTotal": 182,
       "tools": [],
       "charts": [],
       "answerText": "",
@@ -151,7 +896,7 @@
       "ok": false,
       "httpStatus": 502,
       "msToChart": null,
-      "msTotal": 192,
+      "msTotal": 189,
       "tools": [],
       "charts": [],
       "answerText": "",
@@ -163,7 +908,7 @@
       "ok": false,
       "httpStatus": 502,
       "msToChart": null,
-      "msTotal": 226,
+      "msTotal": 171,
       "tools": [],
       "charts": [],
       "answerText": "",
@@ -175,7 +920,7 @@
       "ok": false,
       "httpStatus": 502,
       "msToChart": null,
-      "msTotal": 269,
+      "msTotal": 151,
       "tools": [],
       "charts": [],
       "answerText": "",
@@ -187,7 +932,7 @@
       "ok": false,
       "httpStatus": 502,
       "msToChart": null,
-      "msTotal": 192,
+      "msTotal": 169,
       "tools": [],
       "charts": [],
       "answerText": "",
@@ -199,7 +944,7 @@
       "ok": false,
       "httpStatus": 502,
       "msToChart": null,
-      "msTotal": 220,
+      "msTotal": 268,
       "tools": [],
       "charts": [],
       "answerText": "",
@@ -211,7 +956,7 @@
       "ok": false,
       "httpStatus": 502,
       "msToChart": null,
-      "msTotal": 173,
+      "msTotal": 191,
       "tools": [],
       "charts": [],
       "answerText": "",
@@ -223,7 +968,7 @@
       "ok": false,
       "httpStatus": 502,
       "msToChart": null,
-      "msTotal": 192,
+      "msTotal": 166,
       "tools": [],
       "charts": [],
       "answerText": "",
@@ -235,7 +980,7 @@
       "ok": true,
       "httpStatus": 200,
       "msToChart": null,
-      "msTotal": 88,
+      "msTotal": 161,
       "tools": [],
       "charts": [],
       "answerText": "I can't calculate inventory levels from the available Shopify export. The current dataset supports sales, sales by channel, orders, average order value, top products by revenue, repeat customers, and recorded returns."
